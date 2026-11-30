@@ -43,6 +43,7 @@
   .stat { flex: 1; min-width: 140px; background: #e8eef5; border-radius: 6px; padding: 10px; }
   .stat b { display: block; font-size: 22px; color: #1f4e79; }
   .scroll { overflow-x: auto; }
+  .grid select { font-size: 13px; padding: 4px; }
   .grid input { width: 100%; min-width: 70px; padding: 4px; font-size: 13px; }
   details { border: 1px solid #dde; border-radius: 4px; padding: 6px 10px; margin-bottom: 6px; }
   summary { cursor: pointer; }

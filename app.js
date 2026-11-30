@@ -1,5 +1,6 @@
 let IMPORT = null, TOKEN = null, USER = null, SDATA = null, ADATA = null, ADMIN_DIRTY = false, TABLE = null, changeId = null;
 const COURSES = {};
+const DAYS = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
 const ROLE_NAME = { student: '學生', teacher: '教師', admin: '管理者' };
 const $ = id => document.getElementById(id);
 let SETTINGS = { label: '' };
@@ -188,7 +189,7 @@ function pickCourse(name) {
 
 /* --- 新增選課 --- */
 function openAdd() {
-  $('a-week').innerHTML = '<option value="">-- 請選擇選課時間（週次）--</option>' +
+  $('a-week').innerHTML = '<option value="">-- 請選擇選課時間（星期）--</option>' +
     SDATA.weeks.map(w => '<option>' + esc(w) + '</option>').join('');
   $('a-courses').innerHTML = '';
   $('addc-detail').innerHTML = '';
@@ -345,9 +346,16 @@ async function loadTable() {
   const t = await run('getTable', TOKEN, key);
   if (!t) return;
   TABLE = Object.assign(t, { key: key });
-  const rowHtml = (r, i) => '<tr>' + t.headers.map((h, j) =>
-    '<td><input id="g' + i + '_' + j + '"' + (h === '密碼' ? ' type="password" placeholder="' + (r ? '不變更' : '必填') + '"' : '') +
-    ' value="' + esc(r ? r.values[j] : '') + '"></td>').join('') +
+  const cell = (h, v, id, isNew) => {
+    if (key === 'course' && h === '開課時間') {
+      const opts = DAYS.includes(v) || !v ? DAYS : [v].concat(DAYS);   // 舊資料（非星期）也顯示，儲存時需改選
+      return '<td><select id="' + id + '">' + (v ? '' : '<option value="">--</option>') +
+        opts.map(d => '<option' + (d === v ? ' selected' : '') + '>' + esc(d) + '</option>').join('') + '</select></td>';
+    }
+    return '<td><input id="' + id + '"' + (h === '密碼' ? ' type="password" placeholder="' + (isNew ? '必填' : '不變更') + '"' : '') +
+      ' value="' + esc(v) + '"></td>';
+  };
+  const rowHtml = (r, i) => '<tr>' + t.headers.map((h, j) => cell(h, r ? r.values[j] : '', 'g' + i + '_' + j, !r)).join('') +
     '<td>' + (r ? '<button class="small" onclick="saveGrid(' + i + ')">儲存</button> <button class="small danger" onclick="delGrid(' + i + ')">刪除</button>'
       : '<button class="small" onclick="saveGrid(-1)">新增</button>') + '</td></tr>';
   $('d-grid').innerHTML = '<table class="grid"><tr>' + t.headers.map(h => '<th>' + esc(h) + '</th>').join('') + '<th>操作</th></tr>' +
