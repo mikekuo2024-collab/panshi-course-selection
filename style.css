@@ -55,7 +55,8 @@
   summary { cursor: pointer; }
   .report { background: #fff; padding: 16px 20px; }
   .page { margin-bottom: 30px; }
-  .page h2 { text-align: center; }
+  .page h2 { text-align: center; margin-bottom: 4px; }
+  .page .form-title { text-align: center; margin: 0 0 8px; font-size: 17px; }
   .sign { margin-top: 30px; line-height: 2.2; }
   @media print {
     body { background: #fff; }

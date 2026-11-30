@@ -2,6 +2,7 @@ let JUDGE = null, IMPORT = null, TOKEN = null, USER = null, SDATA = null, ADATA 
 const COURSES = {};
 const DAYS = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
 const ROLE_NAME = { student: '學生', teacher: '教師', admin: '管理者' };
+const SYS = '新竹市磐石高中夜間及週六多元課程選課系統';
 const $ = id => document.getElementById(id);
 let SETTINGS = { label: '' };
 
@@ -9,7 +10,7 @@ let SETTINGS = { label: '' };
 function applySettings(st) {
   SETTINGS = st;
   $('termLabel').textContent = st.label;
-  document.title = st.school + ' ' + st.label + ' 輔導課選課系統｜夜間週六多元課程選課系統';
+  document.title = SYS + (st.label ? '｜' + st.label : '');
   if (ADATA) ADATA.term = st.label;
 }
 
@@ -411,7 +412,9 @@ async function delGrid(i) {
 }
 
 /* --- 報表 --- */
-function title(t) { return '<h2>' + esc(ADATA.school) + ' ' + esc(ADATA.term) + ' ' + t + '</h2><p class="muted">製表日期：' + esc(ADATA.today) + '</p>'; }
+function title(t) {
+  return '<h2>' + SYS + '</h2><h3 class="form-title">' + esc(ADATA.term) + '　' + t + '</h3><p class="muted">製表日期：' + esc(ADATA.today) + '</p>';
+}
 
 function renderReport() {
   const d = ADATA;
@@ -422,7 +425,7 @@ function renderReport() {
       st.filter(s => s.courses.length).length + '</td><td class="num">' + sum(st, s => s.courses.length) +
       '</td><td class="num">' + sum(st, s => s.fee) + '</td></tr>';
   }).join('');
-  $('report-body').innerHTML = '<div class="page">' + title('輔導課選課統計報表') +
+  $('report-body').innerHTML = '<div class="page">' + title('選課統計報表') +
     weeks.map(w => '<h3>' + esc(w) + '</h3>' + courseTable(d.courses.filter(c => c.week === w))).join('') +
     '<h3>各班選課統計</h3><table><tr><th>班級</th><th>導師</th><th class="num">學生數</th><th class="num">已選課人數</th>' +
     '<th class="num">選課人次</th><th class="num">學費合計（不含未開班）</th></tr>' + byClass + '</table></div>';
@@ -431,7 +434,7 @@ function renderReport() {
 function renderRoster() {
   const id = $('r-course').value;
   const list = ADATA.courses.filter(c => !id || c.id === id);
-  $('roster-body').innerHTML = list.map(c => '<div class="page">' + title('輔導課選課名單') +
+  $('roster-body').innerHTML = list.map(c => '<div class="page">' + title('選課名單') +
     '<p>課程：<b>' + esc(c.name) + '</b>（' + esc(c.type) + '）　開課時間：' + esc(c.week) + '　教師：' + esc(c.teacher) +
     '　地點：' + esc(c.room) + '　人數：' + c.count + '/' + (c.cap || '不限') + '　' + (c.open ? '確認開班' : (c.closed ? '未開班' : '尚未確認')) + '</p>' +
     '<table><tr><th>序</th><th>班級</th><th>學號</th><th>姓名</th><th>簽到</th></tr>' +
@@ -453,18 +456,18 @@ function studentCourseTable(s) {
 
 function renderNotice() {
   const list = studentsWithCourses('n-class');
-  $('notice-body').innerHTML = list.map(s => '<div class="page">' + title('輔導課選課通知單') +
+  $('notice-body').innerHTML = list.map(s => '<div class="page">' + title('選課通知單') +
     '<p>親愛的家長您好：</p><p>貴子弟 <b>' + esc(s.name) + '</b>（班級 ' + esc(clsLabel(s.classId, s.className)) + '，學號 ' + esc(s.id) +
-    '）' + esc(ADATA.term) + '輔導課選課結果如下，請查照。</p>' + studentCourseTable(s) +
+    '）' + esc(ADATA.term) + '多元課程選課結果如下，請查照。</p>' + studentCourseTable(s) +
     '<p>繳費期限：＿＿＿＿＿＿＿＿　　導師：' + esc(s.tutor) + '</p><p style="text-align:right">' + esc(ADATA.school) + ' 敬啟</p></div>').join('')
     || '<p>無已選課學生</p>';
 }
 
 function renderConsent() {
   const list = studentsWithCourses('c-class');
-  $('consent-body').innerHTML = list.map(s => '<div class="page">' + title('輔導課家長同意書') +
+  $('consent-body').innerHTML = list.map(s => '<div class="page">' + title('家長同意書') +
     '<p>茲同意本人子弟 <b>' + esc(s.name) + '</b>（班級 ' + esc(clsLabel(s.classId, s.className)) + '，學號 ' + esc(s.id) +
-    '）參加' + esc(ADATA.term) + '下列輔導課程，並依規定繳交學費。</p>' + studentCourseTable(s) +
+    '）參加' + esc(ADATA.term) + '下列多元課程，並依規定繳交學費。</p>' + studentCourseTable(s) +
     '<p>□ 同意參加　　□ 不同意參加</p><div class="sign">家長（監護人）簽名：＿＿＿＿＿＿＿＿＿＿<br>聯絡電話：＿＿＿＿＿＿＿＿＿＿<br>' +
     '日期：＿＿＿＿年＿＿月＿＿日</div></div>').join('') || '<p>無已選課學生</p>';
 }
@@ -567,7 +570,7 @@ function renderJudgeReport(d) {
       (short ? 0 : sum(list, c => c.fee * c.count)) + '</td>' + (short ? '<td></td>' : '') + '</tr></table>' +
       (short ? '<p class="muted">未成班課程不計入學費統計。</p>' : '')
     : '<p>（無）</p>';
-  $('j-report').innerHTML = '<div class="page">' + title('輔導課開班統計表') +
+  $('j-report').innerHTML = '<div class="page">' + title('開班統計表') +
     '<p>開班最低人數：' + d.min + ' 人　課程總數：' + d.courses.length + ' 門　成功開班：' + ok.length + ' 門　未成班：' + no.length + ' 門</p>' +
     '<h3>一、成功開班課程（' + ok.length + ' 門）</h3>' + table(ok, false) +
     '<h3>二、未成班課程（' + no.length + ' 門）</h3>' + table(no, true) +
@@ -578,7 +581,7 @@ function renderJudgeReport(d) {
 function downloadJudgeCsv() {
   if (!JUDGE) return;
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const lines = [[ADATA.school + ' ' + ADATA.term + ' 輔導課開班統計表'], ['製表日期', ADATA.today, '開班最低人數', JUDGE.min], [],
+  const lines = [[SYS + ' ' + ADATA.term + ' 開班統計表'], ['製表日期', ADATA.today, '開班最低人數', JUDGE.min], [],
     ['開班結果', '編號', '課程名稱', '開課時間', '教師', '地點', '選課人數', '人數上限', '學費', '學費小計', '尚差人數']];
   [['成功開班', JUDGE.courses.filter(c => c.ok)], ['未成班', JUDGE.courses.filter(c => !c.ok)]].forEach(([label, list]) =>
     list.forEach(c => lines.push([label, c.id, c.name, c.week, c.teacher, c.room, c.count, c.cap || '不限', c.fee, c.ok ? c.fee * c.count : '不計',
@@ -689,10 +692,10 @@ function renderReselectNotices() {
   const min = SETTINGS.minOpen || '＿＿';
   $('rs-report').innerHTML = byStudent.map(g => {
     const s = g.s;
-    return '<div class="page">' + title('輔導課改選通知單') +
+    return '<div class="page">' + title('改選通知單') +
       '<p>' + esc(s.name) + ' 同學及家長您好：</p>' +
       '<p>貴子弟 <b>' + esc(s.name) + '</b>（班級 ' + esc(clsLabel(s.classId, s.className)) + '，學號 ' + esc(s.id) + '）於' + esc(ADATA.term) +
-      '所選的下列輔導課程，因選課人數未達開班最低人數（' + esc(min) + ' 人），<b>確定不開班</b>，該課程不收取學費。' +
+      '所選的下列多元課程，因選課人數未達開班最低人數（' + esc(min) + ' 人），<b>確定不開班</b>，該課程不收取學費。' +
       '請於 <b>' + esc(deadline) + '</b> 前完成改選。</p>' +
       '<table><tr><th>課程代碼</th><th>課程名稱</th><th>開課時間</th><th>授課教師</th><th>同日可改選課程（剩餘名額）</th></tr>' +
       g.courses.map(c => '<tr><td>' + esc(c.id) + (c.type ? '（' + esc(c.type) + '）' : '') + '</td><td>' + esc(c.name) + '</td><td>' +
@@ -712,7 +715,7 @@ function renderReselectNotices() {
 
 function downloadReselectCsv() {
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const lines = [[ADATA.school + ' ' + ADATA.term + ' 輔導課應改選名單'], ['製表日期', ADATA.today, '開班最低人數', SETTINGS.minOpen || ''], [],
+  const lines = [[SYS + ' ' + ADATA.term + ' 應改選名單'], ['製表日期', ADATA.today, '開班最低人數', SETTINGS.minOpen || ''], [],
     ['開課時間', '課程代碼', '課程種類', '未開班課程', '授課教師', '班級', '學號', '姓名', 'email', '同日可改選課程']];
   reselectRows().forEach(r => lines.push([r.c.week, r.c.id, r.c.type, r.c.name, r.c.teacher, clsLabel(r.s.classId, r.s.className),
     r.s.id, r.s.name, r.s.email || '', reselectOptions(r.c).map(x => x.name).join('、')]));
@@ -798,9 +801,9 @@ function renderUnselForm() {
     if (!g) groups.push(g = { id: s.classId, name: s.className, tutor: s.tutor, list: [] });
     g.list.push(s);
   });
-  $('u-report').innerHTML = groups.map(g => '<div class="page">' + title('輔導課選課催收單') +
+  $('u-report').innerHTML = groups.map(g => '<div class="page">' + title('選課催收單') +
     '<p>班級：<b>' + esc(clsLabel(g.id, g.name)) + '</b>　導師：' + esc(g.tutor) + '　名單類別：' + typeText + '　人數：' + g.list.length + ' 人</p>' +
-    '<p>' + esc(g.tutor || '') + ' 導師您好：下列學生尚未完成' + esc(ADATA.term) + '輔導課選課，請協助督促於 <b>' + esc(dl) +
+    '<p>' + esc(g.tutor || '') + ' 導師您好：下列學生尚未完成' + esc(ADATA.term) + '多元課程選課，請協助督促於 <b>' + esc(dl) +
     '</b> 前登入選課系統完成選課，謝謝。</p>' +
     '<table><tr><th>序</th><th>學號</th><th>姓名</th><th>狀態</th><th>最後登入</th><th style="width:30%">導師追蹤紀錄</th></tr>' +
     g.list.map((s, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(s.id) + '</td><td>' + esc(s.name) + '</td><td>' + UNSEL_TEXT[unselType(s)] +
@@ -814,7 +817,7 @@ function renderUnselForm() {
 
 function downloadUnselCsv() {
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const lines = [[ADATA.school + ' ' + ADATA.term + ' 輔導課未選課名單'], ['製表日期', ADATA.today], [],
+  const lines = [[SYS + ' ' + ADATA.term + ' 未選課名單'], ['製表日期', ADATA.today], [],
     ['班級', '導師', '學號', '姓名', '狀態', '最後登入', '登入次數', 'email']];
   unselList().forEach(s => lines.push([clsLabel(s.classId, s.className), s.tutor, s.id, s.name, UNSEL_TEXT[unselType(s)],
     s.lastLogin || '', s.loginCount, s.email || '']));
