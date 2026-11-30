@@ -127,23 +127,24 @@ function backHome() { subShow('v-student', 's-home'); }
 function infoTable(s) {
   return '<table class="info">' +
     '<tr><th>學號</th><td>' + esc(s.id) + '</td><th>姓名</th><td>' + esc(s.name) + '</td></tr>' +
-    '<tr><th>班級</th><td>' + esc(s.classId) + '</td><th>導師</th><td>' + esc(s.tutor) + '</td></tr>' +
+    '<tr><th>班級</th><td>' + esc(clsLabel(s.classId, s.className)) + '</td><th>導師</th><td>' + esc(s.tutor) + '</td></tr>' +
     '<tr><th>email</th><td colspan="3">' + (s.email ? esc(s.email) : '<span class="muted">未填寫</span>') + '</td></tr></table>';
 }
 
 function enrollRows(list, actions) {
   let total = 0;
   const rows = list.map(e => {
-    const c = e.course || { name: '（課程已刪除）', fee: 0 };
-    total += c.fee;
+    const c = e.course || { name: '（課程已刪除）', fee: 0, charged: false, status: '—' };
+    if (c.charged) total += c.fee;
     return '<tr><td>' + esc(c.week) + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.teacher) + '</td><td>' +
-      esc(c.room) + '</td><td class="num">' + c.fee + '</td><td>' + (c.open ? '確認開班' : '尚未確認') + '</td>' +
+      esc(c.room) + '</td><td class="num">' + (c.charged ? c.fee : '<s>' + c.fee + '</s> 不計') + '</td><td>' +
+      (c.status === '未開班' ? '<b style="color:#c0392b">未開班</b>' : esc(statusText(c))) + '</td>' +
       (actions ? '<td><button class="small" onclick="startChange(\'' + esc(e.enrollId) + '\')">更改</button> ' +
         '<button class="small danger" onclick="delEnroll(\'' + esc(e.enrollId) + '\')">刪除</button></td>' : '') + '</tr>';
   }).join('');
   return '<table><tr><th>開課時間</th><th>課程名稱</th><th>授課教師</th><th>地點</th><th class="num">學費</th><th>開班</th>' +
     (actions ? '<th>操作</th>' : '') + '</tr>' + rows +
-    '<tr><td colspan="4" class="num">學費合計</td><td class="num">' + total + '</td><td colspan="' + (actions ? 2 : 1) + '"></td></tr></table>';
+    '<tr><td colspan="4" class="num">學費合計（不含未開班）</td><td class="num">' + total + '</td><td colspan="' + (actions ? 2 : 1) + '"></td></tr></table>';
 }
 
 function renderStudentHome() {
@@ -156,7 +157,7 @@ function openProfile() {
   const s = SDATA.student;
   $('p-id').textContent = s.id;
   $('p-name').textContent = s.name;
-  $('p-class').textContent = s.classId;
+  $('p-class').textContent = clsLabel(s.classId, s.className);
   $('p-email').value = s.email;
   subShow('v-student', 's-profile');
 }
@@ -272,10 +273,10 @@ async function loadTeacher() {
     '<details><summary>' + esc(c.week) + '｜' + esc(c.name) + '｜' + esc(c.room) + '｜已選 ' + c.count + '/' + (c.cap || '不限') +
     '｜' + (c.open ? '確認開班' : '尚未確認') + '</summary>' +
     (c.roster.length ? '<table><tr><th>學號</th><th>姓名</th><th>班級</th></tr>' +
-      c.roster.map(s => '<tr><td>' + esc(s.id) + '</td><td>' + esc(s.name) + '</td><td>' + esc(s.classId) + '</td></tr>').join('') +
+      c.roster.map(s => '<tr><td>' + esc(s.id) + '</td><td>' + esc(s.name) + '</td><td>' + esc(clsLabel(s.classId, s.className)) + '</td></tr>').join('') +
       '</table>' : '<p>尚無學生選課</p>') + '</details>').join('') : '<p>目前沒有授課課程</p>';
   $('t-classes').innerHTML = d.classes.length ? d.classes.map(cl =>
-    '<h3>' + esc(cl.classId) + ' 班</h3><table><tr><th>學號</th><th>姓名</th><th>已選課程</th></tr>' +
+    '<h3>' + esc(clsLabel(cl.classId, cl.className)) + '</h3><table><tr><th>學號</th><th>姓名</th><th>已選課程</th></tr>' +
     cl.students.map(s => '<tr><td>' + esc(s.id) + '</td><td>' + esc(s.name) + '</td><td>' +
       (s.courses.length ? s.courses.map(esc).join('<br>') : '<span class="muted">未選課</span>') + '</td></tr>').join('') +
     '</table>').join('') : '<p>非導師或無導師班資料</p>';
@@ -292,7 +293,8 @@ async function loadAdmin(tab) {
   $('r-course').innerHTML = '<option value="">全部課程</option>' +
     d.courses.map(c => '<option value="' + esc(c.id) + '">' + esc(c.week + ' ' + c.name) + '</option>').join('');
   document.querySelectorAll('.classSel').forEach(sel => {
-    sel.innerHTML = '<option value="">全部班級</option>' + d.classes.map(c => '<option>' + esc(c.id) + '</option>').join('');
+    sel.innerHTML = '<option value="">全部班級</option>' +
+      d.classes.map(c => '<option value="' + esc(c.id) + '">' + esc(clsLabel(c.id, c.name)) + '</option>').join('');
   });
   adminTab(tab);
 }
@@ -318,6 +320,12 @@ async function saveSetting() {
   msg('已更新：' + st.label + (st.minOpen ? '，開班最低人數 ' + st.minOpen + ' 人' : ''), 'ok');
 }
 
+/** 班級顯示：「101 汽車一甲」 */
+function clsLabel(id, name) { return (id || '') + (name ? ' ' + name : ''); }
+
+/** 開班狀態文字 */
+function statusText(c) { return c.status || (c.open ? '已開班' : '待確認'); }
+
 function sum(list, f) { return list.reduce((t, x) => t + f(x), 0); }
 
 function courseTable(list) {
@@ -325,7 +333,7 @@ function courseTable(list) {
     '<th class="num">學費</th><th class="num">人數/上限</th><th class="num">學費小計</th><th>開班</th></tr>' +
     list.map(c => '<tr><td>' + esc(c.id) + '</td><td>' + esc(c.type) + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.week) +
       '</td><td>' + esc(c.teacher) + '</td><td>' + esc(c.room) + '</td><td class="num">' + c.fee + '</td><td class="num">' +
-      c.count + '/' + (c.cap || '不限') + (c.full ? ' 額滿' : '') + '</td><td class="num">' + c.fee * c.count + '</td><td>' +
+      c.count + '/' + (c.cap || '不限') + (c.full ? ' 額滿' : '') + '</td><td class="num">' + (c.closed ? '不計（未開班）' : c.feeTotal) + '</td><td>' +
       (c.open ? '確認開班' : '未開班') + '</td></tr>').join('') + '</table>';
 }
 
@@ -337,7 +345,7 @@ function renderStats() {
     '<div class="stat">確認開班<b>' + d.courses.filter(c => c.open).length + '</b></div>' +
     '<div class="stat">選課人次<b>' + sum(d.courses, c => c.count) + '</b></div>' +
     '<div class="stat">已選課學生<b>' + chosen + ' / ' + d.students.length + '</b></div>' +
-    '<div class="stat">學費總額<b>' + sum(d.students, s => s.fee) + '</b></div></div>' + courseTable(d.courses);
+    '<div class="stat">學費總額（不含未開班）<b>' + sum(d.students, s => s.fee) + '</b></div></div>' + courseTable(d.courses);
 }
 
 /* --- 基本資料維護 --- */
@@ -391,14 +399,14 @@ function renderReport() {
   const weeks = [...new Set(d.courses.map(c => c.week))];
   const byClass = d.classes.map(cl => {
     const st = d.students.filter(s => s.classId === cl.id);
-    return '<tr><td>' + esc(cl.id) + '</td><td>' + esc(cl.tutor) + '</td><td class="num">' + st.length + '</td><td class="num">' +
+    return '<tr><td>' + esc(clsLabel(cl.id, cl.name)) + '</td><td>' + esc(cl.tutor) + '</td><td class="num">' + st.length + '</td><td class="num">' +
       st.filter(s => s.courses.length).length + '</td><td class="num">' + sum(st, s => s.courses.length) +
       '</td><td class="num">' + sum(st, s => s.fee) + '</td></tr>';
   }).join('');
   $('report-body').innerHTML = '<div class="page">' + title('輔導課選課統計報表') +
     weeks.map(w => '<h3>' + esc(w) + '</h3>' + courseTable(d.courses.filter(c => c.week === w))).join('') +
     '<h3>各班選課統計</h3><table><tr><th>班級</th><th>導師</th><th class="num">學生數</th><th class="num">已選課人數</th>' +
-    '<th class="num">選課人次</th><th class="num">學費合計</th></tr>' + byClass + '</table></div>';
+    '<th class="num">選課人次</th><th class="num">學費合計（不含未開班）</th></tr>' + byClass + '</table></div>';
 }
 
 function renderRoster() {
@@ -406,9 +414,9 @@ function renderRoster() {
   const list = ADATA.courses.filter(c => !id || c.id === id);
   $('roster-body').innerHTML = list.map(c => '<div class="page">' + title('輔導課選課名單') +
     '<p>課程：<b>' + esc(c.name) + '</b>（' + esc(c.type) + '）　開課時間：' + esc(c.week) + '　教師：' + esc(c.teacher) +
-    '　地點：' + esc(c.room) + '　人數：' + c.count + '/' + (c.cap || '不限') + '　' + (c.open ? '確認開班' : '未開班') + '</p>' +
+    '　地點：' + esc(c.room) + '　人數：' + c.count + '/' + (c.cap || '不限') + '　' + (c.open ? '確認開班' : (c.closed ? '未開班' : '尚未確認')) + '</p>' +
     '<table><tr><th>序</th><th>班級</th><th>學號</th><th>姓名</th><th>簽到</th></tr>' +
-    (c.roster.length ? c.roster.map((s, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(s.classId) + '</td><td>' + esc(s.id) +
+    (c.roster.length ? c.roster.map((s, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(clsLabel(s.classId, s.className)) + '</td><td>' + esc(s.id) +
       '</td><td>' + esc(s.name) + '</td><td style="width:120px"></td></tr>').join('') : '<tr><td colspan="5">尚無學生選課</td></tr>') +
     '</table></div>').join('') || '<p>無資料</p>';
 }
@@ -418,16 +426,16 @@ function studentsWithCourses(selId) {
 }
 
 function studentCourseTable(s) {
-  return '<table><tr><th>開課時間</th><th>課程名稱</th><th>授課教師</th><th>地點</th><th class="num">學費</th></tr>' +
+  return '<table><tr><th>開課時間</th><th>課程名稱</th><th>授課教師</th><th>地點</th><th>開班狀態</th><th class="num">學費</th></tr>' +
     s.courses.map(c => '<tr><td>' + esc(c.week) + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.teacher) + '</td><td>' +
-      esc(c.room) + '</td><td class="num">' + c.fee + '</td></tr>').join('') +
-    '<tr><td colspan="4" class="num">學費合計</td><td class="num">' + s.fee + '</td></tr></table>';
+      esc(c.room) + '</td><td>' + esc(statusText(c)) + '</td><td class="num">' + (c.charged ? c.fee : '不計（未開班）') + '</td></tr>').join('') +
+    '<tr><td colspan="5" class="num">學費合計（不含未開班課程）</td><td class="num">' + s.fee + '</td></tr></table>';
 }
 
 function renderNotice() {
   const list = studentsWithCourses('n-class');
   $('notice-body').innerHTML = list.map(s => '<div class="page">' + title('輔導課選課通知單') +
-    '<p>親愛的家長您好：</p><p>貴子弟 <b>' + esc(s.name) + '</b>（班級 ' + esc(s.classId) + '，學號 ' + esc(s.id) +
+    '<p>親愛的家長您好：</p><p>貴子弟 <b>' + esc(s.name) + '</b>（班級 ' + esc(clsLabel(s.classId, s.className)) + '，學號 ' + esc(s.id) +
     '）' + esc(ADATA.term) + '輔導課選課結果如下，請查照。</p>' + studentCourseTable(s) +
     '<p>繳費期限：＿＿＿＿＿＿＿＿　　導師：' + esc(s.tutor) + '</p><p style="text-align:right">' + esc(ADATA.school) + ' 敬啟</p></div>').join('')
     || '<p>無已選課學生</p>';
@@ -436,7 +444,7 @@ function renderNotice() {
 function renderConsent() {
   const list = studentsWithCourses('c-class');
   $('consent-body').innerHTML = list.map(s => '<div class="page">' + title('輔導課家長同意書') +
-    '<p>茲同意本人子弟 <b>' + esc(s.name) + '</b>（班級 ' + esc(s.classId) + '，學號 ' + esc(s.id) +
+    '<p>茲同意本人子弟 <b>' + esc(s.name) + '</b>（班級 ' + esc(clsLabel(s.classId, s.className)) + '，學號 ' + esc(s.id) +
     '）參加' + esc(ADATA.term) + '下列輔導課程，並依規定繳交學費。</p>' + studentCourseTable(s) +
     '<p>□ 同意參加　　□ 不同意參加</p><div class="sign">家長（監護人）簽名：＿＿＿＿＿＿＿＿＿＿<br>聯絡電話：＿＿＿＿＿＿＿＿＿＿<br>' +
     '日期：＿＿＿＿年＿＿月＿＿日</div></div>').join('') || '<p>無已選課學生</p>';
@@ -534,10 +542,11 @@ function renderJudgeReport(d) {
       '<th class="num">人數上限</th><th class="num">學費</th><th class="num">學費小計</th>' + (short ? '<th class="num">尚差人數</th>' : '') + '</tr>' +
       list.map((c, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(c.id) + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.week) +
         '</td><td>' + esc(c.teacher) + '</td><td>' + esc(c.room) + '</td><td class="num">' + c.count + '</td><td class="num">' +
-        (c.cap || '不限') + '</td><td class="num">' + c.fee + '</td><td class="num">' + c.fee * c.count + '</td>' +
+        (c.cap || '不限') + '</td><td class="num">' + c.fee + '</td><td class="num">' + (short ? '不計' : c.fee * c.count) + '</td>' +
         (short ? '<td class="num">' + (d.min - c.count) + '</td>' : '') + '</tr>').join('') +
       '<tr><td colspan="6" class="num">合計</td><td class="num">' + sum(list, c => c.count) + '</td><td></td><td></td><td class="num">' +
-      sum(list, c => c.fee * c.count) + '</td>' + (short ? '<td></td>' : '') + '</tr></table>'
+      (short ? 0 : sum(list, c => c.fee * c.count)) + '</td>' + (short ? '<td></td>' : '') + '</tr></table>' +
+      (short ? '<p class="muted">未成班課程不計入學費統計。</p>' : '')
     : '<p>（無）</p>';
   $('j-report').innerHTML = '<div class="page">' + title('輔導課開班統計表') +
     '<p>開班最低人數：' + d.min + ' 人　課程總數：' + d.courses.length + ' 門　成功開班：' + ok.length + ' 門　未成班：' + no.length + ' 門</p>' +
@@ -553,7 +562,7 @@ function downloadJudgeCsv() {
   const lines = [[ADATA.school + ' ' + ADATA.term + ' 輔導課開班統計表'], ['製表日期', ADATA.today, '開班最低人數', JUDGE.min], [],
     ['開班結果', '編號', '課程名稱', '開課時間', '教師', '地點', '選課人數', '人數上限', '學費', '學費小計', '尚差人數']];
   [['成功開班', JUDGE.courses.filter(c => c.ok)], ['未成班', JUDGE.courses.filter(c => !c.ok)]].forEach(([label, list]) =>
-    list.forEach(c => lines.push([label, c.id, c.name, c.week, c.teacher, c.room, c.count, c.cap || '不限', c.fee, c.fee * c.count,
+    list.forEach(c => lines.push([label, c.id, c.name, c.week, c.teacher, c.room, c.count, c.cap || '不限', c.fee, c.ok ? c.fee * c.count : '不計',
       c.ok ? '' : JUDGE.min - c.count])));
   const csv = '\uFEFF' + lines.map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
   const a = document.createElement('a');
