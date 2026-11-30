@@ -117,6 +117,7 @@
         <button data-tab="ad-notice" onclick="adminTab('ad-notice')">通知單</button>
         <button data-tab="ad-consent" onclick="adminTab('ad-consent')">家長同意書</button>
         <button data-tab="ad-judge" onclick="adminTab('ad-judge')">開課判斷</button>
+        <button data-tab="ad-reselect" onclick="adminTab('ad-reselect')">改選通知</button>
         <button data-tab="ad-setting" onclick="adminTab('ad-setting')">系統設定</button>
       </nav>
 
@@ -192,6 +193,33 @@
             <button class="secondary" onclick="downloadJudgeCsv()">下載 CSV（Excel 可開）</button>
           </div>
           <div class="report" id="j-report"></div>
+        </div>
+      </div>
+
+      <div id="ad-reselect" class="sub hidden">
+        <div class="card no-print">
+          <h2>改選通知</h2>
+          <p class="muted">名單來自開課判斷後被註記「未開班」的選課記錄。請先在「開課判斷」套用判斷結果。</p>
+          <div id="rs-list"></div>
+        </div>
+        <div class="card no-print" id="rs-options">
+          <h3>產出改選通知單</h3>
+          <table class="info">
+            <tr><th>通知方式</th><td>
+              <label><input type="radio" name="rs-mode" value="all" checked> 整體批次通知（全部應改選學生）</label><br>
+              <label><input type="radio" name="rs-mode" value="pick"> 特別通知（只通知上方勾選的學生）</label>
+            </td></tr>
+            <tr><th>改選期限</th><td><input id="rs-deadline" type="date"></td></tr>
+            <tr><th>補充說明</th><td><input id="rs-note" style="width:100%" placeholder="例如：請至教務處或登入選課系統辦理（可留空）"></td></tr>
+          </table>
+          <div class="actions">
+            <button onclick="renderReselectNotices()">產出改選通知單</button>
+            <button class="secondary" onclick="downloadReselectCsv()">下載應改選名單 CSV</button>
+          </div>
+        </div>
+        <div id="rs-export" class="hidden">
+          <div class="toolbar no-print"><button onclick="window.print()">列印／存成 PDF</button></div>
+          <div class="report" id="rs-report"></div>
         </div>
       </div>
 

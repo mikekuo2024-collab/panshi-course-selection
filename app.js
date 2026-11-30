@@ -304,7 +304,7 @@ function adminTab(id) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
   subShow('v-admin', id);
   ({ 'ad-stats': renderStats, 'ad-data': loadTable, 'ad-report': renderReport,
-     'ad-roster': renderRoster, 'ad-notice': renderNotice, 'ad-consent': renderConsent, 'ad-setting': renderSetting, 'ad-judge': renderJudge })[id]();
+     'ad-roster': renderRoster, 'ad-notice': renderNotice, 'ad-consent': renderConsent, 'ad-setting': renderSetting, 'ad-judge': renderJudge, 'ad-reselect': renderReselect })[id]();
 }
 
 function renderSetting() {
@@ -604,4 +604,104 @@ async function applyJudge(nOpen, nClose) {
   msg(r, 'ok');
   ADMIN_DIRTY = true;
   runJudge();
+}
+
+/* --- 改選通知 --- */
+
+/** 應改選名單：所有註記「未開班」的選課記錄，依課程分組 */
+function reselectRows() {
+  const rows = [];
+  ADATA.students.forEach(s => s.courses.filter(c => c.status === '未開班').forEach(c => rows.push({ s: s, c: c })));
+  rows.sort((a, b) => DAYS.indexOf(a.c.week) - DAYS.indexOf(b.c.week) || String(a.c.id).localeCompare(String(b.c.id), 'zh-Hant', { numeric: true }) ||
+    (a.s.classId + a.s.id).localeCompare(b.s.classId + b.s.id, 'zh-Hant', { numeric: true }));
+  return rows;
+}
+
+/** 同一天可改選的課程：未判定未開班且未額滿 */
+function reselectOptions(c) {
+  return ADATA.courses.filter(x => x.week === c.week && x.id !== c.id && !x.closed && !x.full);
+}
+
+function renderReselect() {
+  $('rs-export').classList.add('hidden');
+  const rows = reselectRows();
+  if (!rows.length) {
+    $('rs-list').innerHTML = '<p>目前沒有需要改選的學生。</p>';
+    $('rs-options').classList.add('hidden');
+    return;
+  }
+  $('rs-options').classList.remove('hidden');
+  const groups = [];
+  rows.forEach(r => {
+    let g = groups.find(x => x.c.id === r.c.id);
+    if (!g) groups.push(g = { c: r.c, list: [] });
+    g.list.push(r.s);
+  });
+  const students = new Set(rows.map(r => r.s.id));
+  $('rs-list').innerHTML =
+    '<p>未開班課程 <b>' + groups.length + '</b> 門、應改選 <b>' + rows.length + '</b> 筆（學生 <b>' + students.size + '</b> 人）</p>' +
+    '<label><input type="checkbox" id="rs-all" onchange="document.querySelectorAll(\'.rs-pick\').forEach(x => x.checked = this.checked)"> 全選</label>' +
+    groups.map(g => '<h3>' + esc(g.c.week) + '｜課程代碼 ' + esc(g.c.id) + (g.c.type ? '（' + esc(g.c.type) + '）' : '') + '｜' + esc(g.c.name) +
+      '｜' + esc(g.c.teacher) + '｜選課 ' + g.c.count + ' 人</h3>' +
+      '<div class="scroll"><table><tr><th>勾選</th><th>班級</th><th>學號</th><th>姓名</th><th>email</th><th>同日可改選課程</th></tr>' +
+      g.list.map(s => '<tr><td><input type="checkbox" class="rs-pick" value="' + esc(s.id) + '"></td><td>' + esc(clsLabel(s.classId, s.className)) +
+        '</td><td>' + esc(s.id) + '</td><td>' + esc(s.name) + '</td><td>' + esc(s.email || '') + '</td><td>' +
+        (reselectOptions(g.c).map(x => esc(x.name)).join('、') || '<span class="muted">無</span>') + '</td></tr>').join('') +
+      '</table></div>').join('');
+}
+
+function renderReselectNotices() {
+  const mode = document.querySelector('input[name="rs-mode"]:checked').value;
+  let rows = reselectRows();
+  if (mode === 'pick') {
+    const picked = new Set(Array.from(document.querySelectorAll('.rs-pick:checked')).map(x => x.value));
+    if (!picked.size) return msg('特別通知請先在名單中勾選學生', 'error');
+    rows = rows.filter(r => picked.has(r.s.id));
+  }
+  const byStudent = [];
+  rows.forEach(r => {
+    let g = byStudent.find(x => x.s.id === r.s.id);
+    if (!g) byStudent.push(g = { s: r.s, courses: [] });
+    g.courses.push(r.c);
+  });
+  const dl = $('rs-deadline').value;
+  const deadline = dl ? dl.replace(/-/g, '/') : '＿＿＿＿年＿＿月＿＿日';
+  const note = $('rs-note').value.trim();
+  const min = SETTINGS.minOpen || '＿＿';
+  $('rs-report').innerHTML = byStudent.map(g => {
+    const s = g.s;
+    return '<div class="page">' + title('輔導課改選通知單') +
+      '<p>' + esc(s.name) + ' 同學及家長您好：</p>' +
+      '<p>貴子弟 <b>' + esc(s.name) + '</b>（班級 ' + esc(clsLabel(s.classId, s.className)) + '，學號 ' + esc(s.id) + '）於' + esc(ADATA.term) +
+      '所選的下列輔導課程，因選課人數未達開班最低人數（' + esc(min) + ' 人），<b>確定不開班</b>，該課程不收取學費。' +
+      '請於 <b>' + esc(deadline) + '</b> 前完成改選。</p>' +
+      '<table><tr><th>課程代碼</th><th>課程名稱</th><th>開課時間</th><th>授課教師</th><th>同日可改選課程（剩餘名額）</th></tr>' +
+      g.courses.map(c => '<tr><td>' + esc(c.id) + (c.type ? '（' + esc(c.type) + '）' : '') + '</td><td>' + esc(c.name) + '</td><td>' +
+        esc(c.week) + '</td><td>' + esc(c.teacher) + '</td><td>' +
+        (reselectOptions(c).map(x => esc(x.name) + '（' + esc(x.teacher) + '，學費 ' + x.fee + ' 元，' +
+          (x.cap ? '剩 ' + (x.cap - x.count) + ' 名' : '不限') + '）').join('<br>') || '目前無可改選課程') + '</td></tr>').join('') +
+      '</table>' +
+      (note ? '<p>' + esc(note) + '</p>' : '') +
+      '<p>□ 已改選其他課程：＿＿＿＿＿＿＿＿＿＿　　□ 不改選</p>' +
+      '<div class="sign">學生簽名：＿＿＿＿＿＿＿＿　　家長簽名：＿＿＿＿＿＿＿＿　　導師：' + esc(s.tutor) + '</div>' +
+      '<p style="text-align:right">' + esc(ADATA.school) + ' 敬啟</p></div>';
+  }).join('');
+  $('rs-export').classList.remove('hidden');
+  msg('已產出 ' + byStudent.length + ' 份改選通知單（' + (mode === 'pick' ? '特別通知' : '整體批次通知') + '）', 'ok');
+  $('rs-export').scrollIntoView();
+}
+
+function downloadReselectCsv() {
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const lines = [[ADATA.school + ' ' + ADATA.term + ' 輔導課應改選名單'], ['製表日期', ADATA.today, '開班最低人數', SETTINGS.minOpen || ''], [],
+    ['開課時間', '課程代碼', '課程種類', '未開班課程', '授課教師', '班級', '學號', '姓名', 'email', '同日可改選課程']];
+  reselectRows().forEach(r => lines.push([r.c.week, r.c.id, r.c.type, r.c.name, r.c.teacher, clsLabel(r.s.classId, r.s.className),
+    r.s.id, r.s.name, r.s.email || '', reselectOptions(r.c).map(x => x.name).join('、')]));
+  const csv = '\uFEFF' + lines.map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = '應改選名單_' + (ADATA.term || '') + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
