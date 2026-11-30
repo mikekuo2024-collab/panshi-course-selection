@@ -213,7 +213,8 @@
             <tr><th>補充說明</th><td><input id="rs-note" style="width:100%" placeholder="例如：請至教務處或登入選課系統辦理（可留空）"></td></tr>
           </table>
           <div class="actions">
-            <button onclick="renderReselectNotices()">產出改選通知單</button>
+            <button onclick="renderReselectNotices()">產出改選通知單（列印）</button>
+            <button onclick="emailReselect()">寄送 email 通知</button>
             <button class="secondary" onclick="downloadReselectCsv()">下載應改選名單 CSV</button>
           </div>
         </div>

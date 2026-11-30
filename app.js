@@ -705,3 +705,21 @@ function downloadReselectCsv() {
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
+
+/** 依通知方式（整體批次／特別通知）寄送改選 email；信件內容由後端依試算表資料產生 */
+async function emailReselect() {
+  const mode = document.querySelector('input[name="rs-mode"]:checked').value;
+  let rows = reselectRows();
+  let ids = null;
+  if (mode === 'pick') {
+    ids = Array.from(document.querySelectorAll('.rs-pick:checked')).map(x => x.value);
+    if (!ids.length) return msg('特別通知請先在名單中勾選學生', 'error');
+    rows = rows.filter(r => ids.includes(r.s.id));
+  }
+  const stu = [...new Map(rows.map(r => [r.s.id, r.s])).values()];
+  const noMail = stu.filter(s => !s.email);
+  if (!confirm((mode === 'pick' ? '特別通知' : '整體批次通知') + '：寄出改選通知 email 給 ' + (stu.length - noMail.length) + ' 位學生？' +
+    (noMail.length ? '\n（' + noMail.length + ' 位沒有 email，不會寄出：' + noMail.map(s => s.name).join('、') + '）' : ''))) return;
+  const r = await run('sendReselectEmails', TOKEN, ids, $('rs-deadline').value, $('rs-note').value.trim());
+  if (r !== undefined) msg(r, 'ok');
+}
