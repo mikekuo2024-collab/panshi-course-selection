@@ -1,4 +1,4 @@
-let IMPORT = null, TOKEN = null, USER = null, SDATA = null, ADATA = null, ADMIN_DIRTY = false, TABLE = null, changeId = null;
+let JUDGE = null, IMPORT = null, TOKEN = null, USER = null, SDATA = null, ADATA = null, ADMIN_DIRTY = false, TABLE = null, changeId = null;
 const COURSES = {};
 const DAYS = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
 const ROLE_NAME = { student: '學生', teacher: '教師', admin: '管理者' };
@@ -521,6 +521,47 @@ async function confirmImport() {
 function renderJudge() {
   $('j-min').textContent = SETTINGS.minOpen || '（未設定）';
   $('j-result').innerHTML = '';
+  $('j-export').classList.add('hidden');
+  JUDGE = null;
+}
+
+/** 成功開班／未成班統計表單 */
+function renderJudgeReport(d) {
+  JUDGE = d;
+  const ok = d.courses.filter(c => c.ok), no = d.courses.filter(c => !c.ok);
+  const table = (list, short) => list.length
+    ? '<table><tr><th>序</th><th>編號</th><th>課程名稱</th><th>開課時間</th><th>教師</th><th>地點</th><th class="num">選課人數</th>' +
+      '<th class="num">人數上限</th><th class="num">學費</th><th class="num">學費小計</th>' + (short ? '<th class="num">尚差人數</th>' : '') + '</tr>' +
+      list.map((c, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(c.id) + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.week) +
+        '</td><td>' + esc(c.teacher) + '</td><td>' + esc(c.room) + '</td><td class="num">' + c.count + '</td><td class="num">' +
+        (c.cap || '不限') + '</td><td class="num">' + c.fee + '</td><td class="num">' + c.fee * c.count + '</td>' +
+        (short ? '<td class="num">' + (d.min - c.count) + '</td>' : '') + '</tr>').join('') +
+      '<tr><td colspan="6" class="num">合計</td><td class="num">' + sum(list, c => c.count) + '</td><td></td><td></td><td class="num">' +
+      sum(list, c => c.fee * c.count) + '</td>' + (short ? '<td></td>' : '') + '</tr></table>'
+    : '<p>（無）</p>';
+  $('j-report').innerHTML = '<div class="page">' + title('輔導課開班統計表') +
+    '<p>開班最低人數：' + d.min + ' 人　課程總數：' + d.courses.length + ' 門　成功開班：' + ok.length + ' 門　未成班：' + no.length + ' 門</p>' +
+    '<h3>一、成功開班課程（' + ok.length + ' 門）</h3>' + table(ok, false) +
+    '<h3>二、未成班課程（' + no.length + ' 門）</h3>' + table(no, true) +
+    '<div class="sign">承辦人：＿＿＿＿＿＿＿＿　　單位主管：＿＿＿＿＿＿＿＿</div></div>';
+  $('j-export').classList.remove('hidden');
+}
+
+function downloadJudgeCsv() {
+  if (!JUDGE) return;
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const lines = [[ADATA.school + ' ' + ADATA.term + ' 輔導課開班統計表'], ['製表日期', ADATA.today, '開班最低人數', JUDGE.min], [],
+    ['開班結果', '編號', '課程名稱', '開課時間', '教師', '地點', '選課人數', '人數上限', '學費', '學費小計', '尚差人數']];
+  [['成功開班', JUDGE.courses.filter(c => c.ok)], ['未成班', JUDGE.courses.filter(c => !c.ok)]].forEach(([label, list]) =>
+    list.forEach(c => lines.push([label, c.id, c.name, c.week, c.teacher, c.room, c.count, c.cap || '不限', c.fee, c.fee * c.count,
+      c.ok ? '' : JUDGE.min - c.count])));
+  const csv = '\uFEFF' + lines.map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = '開班統計表_' + (ADATA.term || '') + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 
 async function runJudge() {
@@ -544,6 +585,7 @@ async function runJudge() {
       ? '<div class="actions"><button onclick="applyJudge(' + toOpen.length + ',' + toClose.length + ')">套用判斷結果（設為 1：' +
         toOpen.length + ' 門、設為 0：' + toClose.length + ' 門）</button></div>'
       : '<p class="muted">所有課程的開班成立都已符合判斷結果。</p>');
+  renderJudgeReport(d);
 }
 
 async function applyJudge(nOpen, nClose) {

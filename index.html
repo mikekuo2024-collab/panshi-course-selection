@@ -178,13 +178,20 @@
       </div>
 
       <div id="ad-judge" class="sub hidden">
-        <div class="card">
+        <div class="card no-print">
           <h2>開課判斷</h2>
           <p>開班最低人數：<b id="j-min"></b> 人<span class="muted">（可在「系統設定」修改）</span></p>
           <p class="muted">選課人數 ≥ 開班最低人數判定為「可開班」（開班成立設為 1），人數不足設為 0。<br>
             另外，學生退選或改選造成課程人數低於最低人數時，系統會自動把該課程的開班成立改為 0。</p>
           <div class="actions"><button onclick="runJudge()">開課判斷</button></div>
           <div id="j-result"></div>
+        </div>
+        <div id="j-export" class="hidden">
+          <div class="toolbar no-print">
+            <button onclick="window.print()">列印／存成 PDF</button>
+            <button class="secondary" onclick="downloadJudgeCsv()">下載 CSV（Excel 可開）</button>
+          </div>
+          <div class="report" id="j-report"></div>
         </div>
       </div>
 
