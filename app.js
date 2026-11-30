@@ -1,0 +1,433 @@
+let TOKEN = null, USER = null, SDATA = null, ADATA = null, ADMIN_DIRTY = false, TABLE = null, changeId = null;
+const COURSES = {};
+const ROLE_NAME = { student: '學生', teacher: '教師', admin: '管理者' };
+const $ = id => document.getElementById(id);
+let SETTINGS = { label: '' };
+
+/* ================= 學年度、學期抬頭 ================= */
+function applySettings(st) {
+  SETTINGS = st;
+  $('termLabel').textContent = st.label;
+  document.title = st.school + ' ' + st.label + ' 輔導課選課系統';
+  if (ADATA) ADATA.term = st.label;
+}
+
+window.addEventListener('load', async () => {
+  const st = await run('getSettings');
+  if (st) applySettings(st);
+});
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/** 呼叫 Apps Script API。不設 Content-Type（預設 text/plain），避免 CORS 預檢請求 */
+async function call(fn, ...args) {
+  if (!window.GAS_URL || GAS_URL.indexOf('/exec') < 0) throw new Error('尚未設定後端網址（config.js 的 GAS_URL）');
+  let resp;
+  try {
+    resp = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ fn: fn, args: args }) });
+  } catch (e) {
+    throw new Error('無法連線到後端，請檢查網路或 Apps Script 部署設定');
+  }
+  let out;
+  try { out = await resp.json(); }
+  catch (e) { throw new Error('後端回應格式錯誤，請確認 Apps Script 已部署為「任何人」可存取'); }
+  if (!out.ok) throw new Error(out.error);
+  return out.data;
+}
+
+/** 呼叫後端；失敗時顯示訊息並回傳 undefined */
+async function run(fn, ...args) {
+  $('busy').classList.remove('hidden');
+  try { return await call(fn, ...args); }
+  catch (e) { msg(e && e.message ? e.message : String(e), 'error'); return undefined; }
+  finally { $('busy').classList.add('hidden'); }
+}
+
+function msg(text, type) {
+  const m = $('msg');
+  m.textContent = text;
+  m.className = 'msg no-print ' + (type || 'info');
+  setTimeout(() => { if (m.textContent === text) m.classList.add('hidden'); }, 5000);
+}
+
+function show(viewId) {
+  document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+  $(viewId).classList.remove('hidden');
+}
+
+function subShow(viewId, subId) {
+  document.querySelectorAll('#' + viewId + ' .sub').forEach(s => s.classList.add('hidden'));
+  $(subId).classList.remove('hidden');
+  window.scrollTo(0, 0);
+}
+
+function checked(name) {
+  const el = document.querySelector('input[name="' + name + '"]:checked');
+  return el ? el.value : '';
+}
+
+/* ================= 登入 ================= */
+
+function hidePwd() {
+  $('pwdBox').classList.add('hidden');
+  $('loginPwd').value = '';
+}
+
+async function doLogin() {
+  const id = $('loginId').value.trim();
+  if (!id) return msg('請輸入 ID', 'error');
+  const pwdShown = !$('pwdBox').classList.contains('hidden');
+  const pwd = $('loginPwd').value;
+  if (pwdShown && !pwd) return msg('請輸入密碼', 'error');
+  const u = await run('login', id, pwdShown ? pwd : '');
+  $('loginPwd').value = '';
+  if (!u) return;
+  if (u.needPassword) {
+    $('pwdBox').classList.remove('hidden');
+    $('loginPwd').focus();
+    return msg('管理者請輸入密碼', 'info');
+  }
+  USER = u;
+  TOKEN = u.token || null;
+  hidePwd();
+  $('userName').textContent = u.name + '（' + ROLE_NAME[u.role] + '）';
+  $('userbar').classList.remove('hidden');
+  if (u.role === 'student') loadStudent('s-home');
+  else if (u.role === 'teacher') loadTeacher();
+  else loadAdmin('ad-stats');
+}
+
+function logout() {
+  if (TOKEN) call('logoutAdmin', TOKEN).catch(() => {});
+  TOKEN = USER = SDATA = ADATA = null;
+  hidePwd();
+  $('loginId').value = '';
+  $('userbar').classList.add('hidden');
+  show('v-login');
+}
+
+/* ================= 學生 ================= */
+
+async function loadStudent(sub) {
+  const d = await run('getStudentData', USER.id);
+  if (!d) return;
+  SDATA = d;
+  show('v-student');
+  renderStudentHome();
+  renderEdit();
+  subShow('v-student', sub);
+}
+
+function backHome() { subShow('v-student', 's-home'); }
+
+function infoTable(s) {
+  return '<table class="info">' +
+    '<tr><th>學號</th><td>' + esc(s.id) + '</td><th>姓名</th><td>' + esc(s.name) + '</td></tr>' +
+    '<tr><th>班級</th><td>' + esc(s.classId) + '</td><th>導師</th><td>' + esc(s.tutor) + '</td></tr>' +
+    '<tr><th>email</th><td colspan="3">' + (s.email ? esc(s.email) : '<span class="muted">未填寫</span>') + '</td></tr></table>';
+}
+
+function enrollRows(list, actions) {
+  let total = 0;
+  const rows = list.map(e => {
+    const c = e.course || { name: '（課程已刪除）', fee: 0 };
+    total += c.fee;
+    return '<tr><td>' + esc(c.week) + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.teacher) + '</td><td>' +
+      esc(c.room) + '</td><td class="num">' + c.fee + '</td><td>' + (c.open ? '確認開班' : '尚未確認') + '</td>' +
+      (actions ? '<td><button class="small" onclick="startChange(\'' + esc(e.enrollId) + '\')">更改</button> ' +
+        '<button class="small danger" onclick="delEnroll(\'' + esc(e.enrollId) + '\')">刪除</button></td>' : '') + '</tr>';
+  }).join('');
+  return '<table><tr><th>開課時間</th><th>課程名稱</th><th>授課教師</th><th>地點</th><th class="num">學費</th><th>開班</th>' +
+    (actions ? '<th>操作</th>' : '') + '</tr>' + rows +
+    '<tr><td colspan="4" class="num">學費合計</td><td class="num">' + total + '</td><td colspan="' + (actions ? 2 : 1) + '"></td></tr></table>';
+}
+
+function renderStudentHome() {
+  $('s-info').innerHTML = infoTable(SDATA.student);
+  $('s-list').innerHTML = SDATA.enrolls.length ? enrollRows(SDATA.enrolls, false) : '<p>尚未選課</p>';
+}
+
+/* --- 基本資料 --- */
+function openProfile() {
+  const s = SDATA.student;
+  $('p-id').textContent = s.id;
+  $('p-name').textContent = s.name;
+  $('p-class').textContent = s.classId;
+  $('p-email').value = s.email;
+  subShow('v-student', 's-profile');
+}
+
+async function saveEmail() {
+  const r = await run('updateEmail', USER.id, $('p-email').value.trim());
+  if (r === undefined) return;
+  msg(r, 'ok');
+  loadStudent('s-home');
+}
+
+/* --- 課程單選清單（新增與更改共用） --- */
+function courseRadios(list, name, currentId) {
+  COURSES[name] = list;
+  if (!list.length) return '<p>此時段沒有開課</p>';
+  return list.map(c => {
+    const off = c.full && c.id !== currentId;
+    return '<label class="radio' + (off ? ' disabled' : '') + '"><input type="radio" name="' + name + '" value="' + esc(c.id) + '"' +
+      (off ? ' disabled' : '') + (c.id === currentId ? ' checked' : '') + ' onchange="pickCourse(\'' + name + '\')"> ' +
+      esc(c.name) + '｜' + esc(c.teacher) + '｜' + esc(c.room) + '｜學費 ' + c.fee + ' 元｜已選 ' + c.count + '/' + (c.cap || '不限') +
+      (c.full ? '（額滿）' : '') + '</label>';
+  }).join('');
+}
+
+function pickCourse(name) {
+  const c = (COURSES[name] || []).find(x => x.id === checked(name));
+  $(name + '-detail').innerHTML = c ? '課程名稱：<b>' + esc(c.name) + '</b>　學費：<b>' + c.fee + ' 元</b>' : '';
+  if (name === 'addc') $('a-confirm').disabled = !c;
+}
+
+/* --- 新增選課 --- */
+function openAdd() {
+  $('a-week').innerHTML = '<option value="">-- 請選擇選課時間（週次）--</option>' +
+    SDATA.weeks.map(w => '<option>' + esc(w) + '</option>').join('');
+  $('a-courses').innerHTML = '';
+  $('addc-detail').innerHTML = '';
+  $('a-confirm').disabled = true;
+  subShow('v-student', 's-add');
+}
+
+async function onWeek() {
+  const w = $('a-week').value;
+  $('a-courses').innerHTML = '';
+  $('addc-detail').innerHTML = '';
+  $('a-confirm').disabled = true;
+  if (!w) return;
+  const r = await run('getCoursesByWeek', USER.id, w, '');
+  if (!r) return;
+  $('a-courses').innerHTML = r.conflict ? '<p class="warn">⚠ ' + esc(r.message) + '</p>' : courseRadios(r.courses, 'addc');
+}
+
+async function confirmAdd() {
+  const v = checked('addc');
+  if (!v) return;
+  const r = await run('addEnrollment', USER.id, v);
+  if (r === undefined) return;
+  msg(r, 'ok');
+  loadStudent('s-home');
+}
+
+/* --- 選課內容編輯 --- */
+function openEdit() { renderEdit(); subShow('v-student', 's-edit'); }
+
+function renderEdit() {
+  $('e-info').innerHTML = infoTable(SDATA.student);
+  $('e-list').innerHTML = SDATA.enrolls.length ? enrollRows(SDATA.enrolls, true) : '<p>尚未選課</p>';
+  $('e-change').innerHTML = '';
+}
+
+async function startChange(enrollId) {
+  const e = SDATA.enrolls.find(x => x.enrollId === enrollId);
+  if (!e || !e.course) return;
+  const r = await run('getCoursesByWeek', USER.id, e.course.week, enrollId);
+  if (!r) return;
+  changeId = enrollId;
+  $('e-change').innerHTML = '<div class="card"><h3>更改「' + esc(e.course.week) + '」的課程</h3>' +
+    (r.conflict ? '<p class="warn">⚠ ' + esc(r.message) + '</p>' : courseRadios(r.courses, 'chgc', e.course.id)) +
+    '<div id="chgc-detail" class="detail"></div><div class="actions"><button onclick="confirmChange()">確認更改</button> ' +
+    '<button class="secondary" onclick="$(\'e-change\').innerHTML=\'\'">取消</button></div></div>';
+  pickCourse('chgc');
+}
+
+async function confirmChange() {
+  const v = checked('chgc');
+  if (!v) return msg('請選擇課程', 'error');
+  const r = await run('changeEnrollment', USER.id, changeId, v);
+  if (r === undefined) return;
+  msg(r, 'ok');
+  loadStudent('s-edit');
+}
+
+async function delEnroll(enrollId) {
+  if (!confirm('確定刪除這筆選課？')) return;
+  const r = await run('deleteEnrollment', USER.id, enrollId);
+  if (r === undefined) return;
+  msg(r, 'ok');
+  loadStudent('s-edit');
+}
+
+async function sendMail() {
+  if (!SDATA.student.email) return msg('請先在「基本資料維護」填寫 email', 'error');
+  const r = await run('sendConfirmEmail', USER.id);
+  if (r !== undefined) msg(r, 'ok');
+}
+
+/* ================= 教師 ================= */
+
+async function loadTeacher() {
+  const d = await run('getTeacherData', USER.id);
+  if (!d) return;
+  show('v-teacher');
+  $('t-courses').innerHTML = d.courses.length ? d.courses.map(c =>
+    '<details><summary>' + esc(c.week) + '｜' + esc(c.name) + '｜' + esc(c.room) + '｜已選 ' + c.count + '/' + (c.cap || '不限') +
+    '｜' + (c.open ? '確認開班' : '尚未確認') + '</summary>' +
+    (c.roster.length ? '<table><tr><th>學號</th><th>姓名</th><th>班級</th></tr>' +
+      c.roster.map(s => '<tr><td>' + esc(s.id) + '</td><td>' + esc(s.name) + '</td><td>' + esc(s.classId) + '</td></tr>').join('') +
+      '</table>' : '<p>尚無學生選課</p>') + '</details>').join('') : '<p>目前沒有授課課程</p>';
+  $('t-classes').innerHTML = d.classes.length ? d.classes.map(cl =>
+    '<h3>' + esc(cl.classId) + ' 班</h3><table><tr><th>學號</th><th>姓名</th><th>已選課程</th></tr>' +
+    cl.students.map(s => '<tr><td>' + esc(s.id) + '</td><td>' + esc(s.name) + '</td><td>' +
+      (s.courses.length ? s.courses.map(esc).join('<br>') : '<span class="muted">未選課</span>') + '</td></tr>').join('') +
+    '</table>').join('') : '<p>非導師或無導師班資料</p>';
+}
+
+/* ================= 後台 ================= */
+
+async function loadAdmin(tab) {
+  const d = await run('getAdminData', TOKEN);
+  if (!d) return;
+  ADATA = d;
+  ADMIN_DIRTY = false;
+  show('v-admin');
+  $('r-course').innerHTML = '<option value="">全部課程</option>' +
+    d.courses.map(c => '<option value="' + esc(c.id) + '">' + esc(c.week + ' ' + c.name) + '</option>').join('');
+  document.querySelectorAll('.classSel').forEach(sel => {
+    sel.innerHTML = '<option value="">全部班級</option>' + d.classes.map(c => '<option>' + esc(c.id) + '</option>').join('');
+  });
+  adminTab(tab);
+}
+
+function adminTab(id) {
+  if (ADMIN_DIRTY && id !== 'ad-data') return loadAdmin(id);
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
+  subShow('v-admin', id);
+  ({ 'ad-stats': renderStats, 'ad-data': loadTable, 'ad-report': renderReport,
+     'ad-roster': renderRoster, 'ad-notice': renderNotice, 'ad-consent': renderConsent, 'ad-setting': renderSetting })[id]();
+}
+
+function renderSetting() {
+  $('st-year').value = SETTINGS.year || '';
+  $('st-term').value = SETTINGS.term || '1';
+}
+
+async function saveSetting() {
+  const st = await run('saveSettings', TOKEN, $('st-year').value.trim(), $('st-term').value);
+  if (!st) return;
+  applySettings(st);
+  msg('已更新為 ' + st.label, 'ok');
+}
+
+function sum(list, f) { return list.reduce((t, x) => t + f(x), 0); }
+
+function courseTable(list) {
+  return '<table><tr><th>編號</th><th>種類</th><th>課程名稱</th><th>開課時間</th><th>教師</th><th>地點</th>' +
+    '<th class="num">學費</th><th class="num">人數/上限</th><th class="num">學費小計</th><th>開班</th></tr>' +
+    list.map(c => '<tr><td>' + esc(c.id) + '</td><td>' + esc(c.type) + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.week) +
+      '</td><td>' + esc(c.teacher) + '</td><td>' + esc(c.room) + '</td><td class="num">' + c.fee + '</td><td class="num">' +
+      c.count + '/' + (c.cap || '不限') + (c.full ? ' 額滿' : '') + '</td><td class="num">' + c.fee * c.count + '</td><td>' +
+      (c.open ? '確認開班' : '未開班') + '</td></tr>').join('') + '</table>';
+}
+
+function renderStats() {
+  const d = ADATA;
+  const chosen = d.students.filter(s => s.courses.length).length;
+  $('stats-body').innerHTML = '<h2>開課及選課資料統計</h2><div class="stats">' +
+    '<div class="stat">開課數<b>' + d.courses.length + '</b></div>' +
+    '<div class="stat">確認開班<b>' + d.courses.filter(c => c.open).length + '</b></div>' +
+    '<div class="stat">選課人次<b>' + sum(d.courses, c => c.count) + '</b></div>' +
+    '<div class="stat">已選課學生<b>' + chosen + ' / ' + d.students.length + '</b></div>' +
+    '<div class="stat">學費總額<b>' + sum(d.students, s => s.fee) + '</b></div></div>' + courseTable(d.courses);
+}
+
+/* --- 基本資料維護 --- */
+async function loadTable() {
+  const key = $('d-table').value;
+  const t = await run('getTable', TOKEN, key);
+  if (!t) return;
+  TABLE = Object.assign(t, { key: key });
+  const rowHtml = (r, i) => '<tr>' + t.headers.map((h, j) =>
+    '<td><input id="g' + i + '_' + j + '"' + (h === '密碼' ? ' type="password" placeholder="' + (r ? '不變更' : '必填') + '"' : '') +
+    ' value="' + esc(r ? r.values[j] : '') + '"></td>').join('') +
+    '<td>' + (r ? '<button class="small" onclick="saveGrid(' + i + ')">儲存</button> <button class="small danger" onclick="delGrid(' + i + ')">刪除</button>'
+      : '<button class="small" onclick="saveGrid(-1)">新增</button>') + '</td></tr>';
+  $('d-grid').innerHTML = '<table class="grid"><tr>' + t.headers.map(h => '<th>' + esc(h) + '</th>').join('') + '<th>操作</th></tr>' +
+    t.rows.map(rowHtml).join('') + rowHtml(null, -1) + '</table>';
+}
+
+async function saveGrid(i) {
+  const values = TABLE.headers.map((_, j) => $('g' + i + '_' + j).value);
+  const row = i < 0 ? 0 : TABLE.rows[i].row;
+  const r = await run('saveRow', TOKEN, TABLE.key, row, values);
+  if (r === undefined) return;
+  msg(r, 'ok');
+  ADMIN_DIRTY = true;
+  loadTable();
+}
+
+async function delGrid(i) {
+  const row = TABLE.rows[i];
+  if (!confirm('確定刪除「' + row.values[0] + '」？')) return;
+  const r = await run('deleteTableRow', TOKEN, TABLE.key, row.row, row.values[0]);
+  if (r === undefined) return;
+  msg(r, 'ok');
+  ADMIN_DIRTY = true;
+  loadTable();
+}
+
+/* --- 報表 --- */
+function title(t) { return '<h2>' + esc(ADATA.school) + ' ' + esc(ADATA.term) + ' ' + t + '</h2><p class="muted">製表日期：' + esc(ADATA.today) + '</p>'; }
+
+function renderReport() {
+  const d = ADATA;
+  const weeks = [...new Set(d.courses.map(c => c.week))];
+  const byClass = d.classes.map(cl => {
+    const st = d.students.filter(s => s.classId === cl.id);
+    return '<tr><td>' + esc(cl.id) + '</td><td>' + esc(cl.tutor) + '</td><td class="num">' + st.length + '</td><td class="num">' +
+      st.filter(s => s.courses.length).length + '</td><td class="num">' + sum(st, s => s.courses.length) +
+      '</td><td class="num">' + sum(st, s => s.fee) + '</td></tr>';
+  }).join('');
+  $('report-body').innerHTML = '<div class="page">' + title('輔導課選課統計報表') +
+    weeks.map(w => '<h3>' + esc(w) + '</h3>' + courseTable(d.courses.filter(c => c.week === w))).join('') +
+    '<h3>各班選課統計</h3><table><tr><th>班級</th><th>導師</th><th class="num">學生數</th><th class="num">已選課人數</th>' +
+    '<th class="num">選課人次</th><th class="num">學費合計</th></tr>' + byClass + '</table></div>';
+}
+
+function renderRoster() {
+  const id = $('r-course').value;
+  const list = ADATA.courses.filter(c => !id || c.id === id);
+  $('roster-body').innerHTML = list.map(c => '<div class="page">' + title('輔導課選課名單') +
+    '<p>課程：<b>' + esc(c.name) + '</b>（' + esc(c.type) + '）　開課時間：' + esc(c.week) + '　教師：' + esc(c.teacher) +
+    '　地點：' + esc(c.room) + '　人數：' + c.count + '/' + (c.cap || '不限') + '　' + (c.open ? '確認開班' : '未開班') + '</p>' +
+    '<table><tr><th>序</th><th>班級</th><th>學號</th><th>姓名</th><th>簽到</th></tr>' +
+    (c.roster.length ? c.roster.map((s, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(s.classId) + '</td><td>' + esc(s.id) +
+      '</td><td>' + esc(s.name) + '</td><td style="width:120px"></td></tr>').join('') : '<tr><td colspan="5">尚無學生選課</td></tr>') +
+    '</table></div>').join('') || '<p>無資料</p>';
+}
+
+function studentsWithCourses(selId) {
+  return ADATA.students.filter(s => s.courses.length && (!$(selId).value || s.classId === $(selId).value));
+}
+
+function studentCourseTable(s) {
+  return '<table><tr><th>開課時間</th><th>課程名稱</th><th>授課教師</th><th>地點</th><th class="num">學費</th></tr>' +
+    s.courses.map(c => '<tr><td>' + esc(c.week) + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.teacher) + '</td><td>' +
+      esc(c.room) + '</td><td class="num">' + c.fee + '</td></tr>').join('') +
+    '<tr><td colspan="4" class="num">學費合計</td><td class="num">' + s.fee + '</td></tr></table>';
+}
+
+function renderNotice() {
+  const list = studentsWithCourses('n-class');
+  $('notice-body').innerHTML = list.map(s => '<div class="page">' + title('輔導課選課通知單') +
+    '<p>親愛的家長您好：</p><p>貴子弟 <b>' + esc(s.name) + '</b>（班級 ' + esc(s.classId) + '，學號 ' + esc(s.id) +
+    '）' + esc(ADATA.term) + '輔導課選課結果如下，請查照。</p>' + studentCourseTable(s) +
+    '<p>繳費期限：＿＿＿＿＿＿＿＿　　導師：' + esc(s.tutor) + '</p><p style="text-align:right">' + esc(ADATA.school) + ' 敬啟</p></div>').join('')
+    || '<p>無已選課學生</p>';
+}
+
+function renderConsent() {
+  const list = studentsWithCourses('c-class');
+  $('consent-body').innerHTML = list.map(s => '<div class="page">' + title('輔導課家長同意書') +
+    '<p>茲同意本人子弟 <b>' + esc(s.name) + '</b>（班級 ' + esc(s.classId) + '，學號 ' + esc(s.id) +
+    '）參加' + esc(ADATA.term) + '下列輔導課程，並依規定繳交學費。</p>' + studentCourseTable(s) +
+    '<p>□ 同意參加　　□ 不同意參加</p><div class="sign">家長（監護人）簽名：＿＿＿＿＿＿＿＿＿＿<br>聯絡電話：＿＿＿＿＿＿＿＿＿＿<br>' +
+    '日期：＿＿＿＿年＿＿月＿＿日</div></div>').join('') || '<p>無已選課學生</p>';
+}

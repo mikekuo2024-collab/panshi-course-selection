@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>新竹市磐石高中 輔導課選課系統</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="no-print">
+    <h1>新竹市磐石高中 <span id="termLabel"></span> 輔導課選課系統</h1>
+    <div id="userbar" class="hidden"><span id="userName"></span> <button class="secondary" onclick="logout()">登出</button></div>
+  </header>
+  <div id="msg" class="msg hidden no-print"></div>
+  <div id="busy" class="busy hidden no-print">處理中…</div>
+
+  <main>
+    <!-- ========== 登入 ========== -->
+    <section id="v-login">
+      <div class="card narrow">
+        <h2>系統登入</h2>
+        <p>請輸入學號、教師 ID 或管理者 ID</p>
+        <input id="loginId" placeholder="使用者 ID" oninput="hidePwd()" onkeydown="if(event.key==='Enter')doLogin()">
+        <div id="pwdBox" class="hidden">
+          <input id="loginPwd" type="password" placeholder="管理者密碼" onkeydown="if(event.key==='Enter')doLogin()">
+        </div>
+        <button onclick="doLogin()">登入</button>
+      </div>
+    </section>
+
+    <!-- ========== 學生 ========== -->
+    <section id="v-student" class="hidden">
+      <div id="s-home" class="sub">
+        <div class="card">
+          <h2>學生基本資料</h2>
+          <div id="s-info"></div>
+        </div>
+        <div class="card">
+          <h2>已選課程</h2>
+          <div id="s-list"></div>
+          <div class="actions">
+            <button onclick="openProfile()">基本資料維護</button>
+            <button onclick="openAdd()">新增選課</button>
+            <button onclick="openEdit()">選課內容編輯</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="s-profile" class="sub hidden">
+        <div class="card narrow">
+          <h2>基本資料維護</h2>
+          <table class="info">
+            <tr><th>學號</th><td id="p-id"></td></tr>
+            <tr><th>姓名</th><td id="p-name"></td></tr>
+            <tr><th>班級</th><td id="p-class"></td></tr>
+            <tr><th>email</th><td><input id="p-email" type="email" placeholder="name@example.com"></td></tr>
+          </table>
+          <p class="muted">僅 email 可修改，其餘資料由學校建置。</p>
+          <div class="actions">
+            <button onclick="saveEmail()">儲存</button>
+            <button class="secondary" onclick="backHome()">返回</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="s-add" class="sub hidden">
+        <div class="card">
+          <h2>新增選課</h2>
+          <label>選課時間（週次）
+            <select id="a-week" onchange="onWeek()"></select>
+          </label>
+          <div id="a-courses" class="courses"></div>
+          <div id="addc-detail" class="detail"></div>
+          <div class="actions">
+            <button id="a-confirm" onclick="confirmAdd()" disabled>確認選課</button>
+            <button class="secondary" onclick="backHome()">放棄選課</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="s-edit" class="sub hidden">
+        <div class="card">
+          <h2>選課內容維護</h2>
+          <div id="e-info"></div>
+        </div>
+        <div class="card">
+          <h3>已完成選課</h3>
+          <div id="e-list"></div>
+          <div id="e-change"></div>
+          <div class="actions">
+            <button onclick="sendMail()">選課內容確認（寄出確認信）</button>
+            <button class="secondary" onclick="backHome()">返回</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 教師 ========== -->
+    <section id="v-teacher" class="hidden">
+      <div class="card">
+        <h2>我的授課課程</h2>
+        <div id="t-courses"></div>
+      </div>
+      <div class="card">
+        <h2>導師班選課情形</h2>
+        <div id="t-classes"></div>
+      </div>
+    </section>
+
+    <!-- ========== 後台 ========== -->
+    <section id="v-admin" class="hidden">
+      <nav class="tabs no-print">
+        <button data-tab="ad-stats" onclick="adminTab('ad-stats')">開課及選課統計</button>
+        <button data-tab="ad-data" onclick="adminTab('ad-data')">基本資料維護</button>
+        <button data-tab="ad-report" onclick="adminTab('ad-report')">選課統計報表</button>
+        <button data-tab="ad-roster" onclick="adminTab('ad-roster')">選課名單</button>
+        <button data-tab="ad-notice" onclick="adminTab('ad-notice')">通知單</button>
+        <button data-tab="ad-consent" onclick="adminTab('ad-consent')">家長同意書</button>
+        <button data-tab="ad-setting" onclick="adminTab('ad-setting')">系統設定</button>
+      </nav>
+
+      <div id="ad-stats" class="sub hidden"><div class="card" id="stats-body"></div></div>
+
+      <div id="ad-data" class="sub hidden">
+        <div class="card">
+          <label>資料表
+            <select id="d-table" onchange="loadTable()">
+              <option value="teacher">教師</option>
+              <option value="class">班級</option>
+              <option value="student">學生</option>
+              <option value="course">開課</option>
+              <option value="admin">管理者</option>
+            </select>
+          </label>
+          <p class="muted">最後一列為新增列；開課編號留空會自動編號；開班成立填 1（確認開班）或 0（未開班）；管理者密碼留空表示不變更（至少 6 字元）。</p>
+          <div id="d-grid" class="scroll"></div>
+        </div>
+      </div>
+
+      <div id="ad-report" class="sub hidden">
+        <div class="toolbar no-print"><button onclick="window.print()">列印</button></div>
+        <div class="report" id="report-body"></div>
+      </div>
+
+      <div id="ad-roster" class="sub hidden">
+        <div class="toolbar no-print">
+          <label>課程 <select id="r-course" onchange="renderRoster()"></select></label>
+          <button onclick="window.print()">列印</button>
+        </div>
+        <div class="report" id="roster-body"></div>
+      </div>
+
+      <div id="ad-notice" class="sub hidden">
+        <div class="toolbar no-print">
+          <label>班級 <select id="n-class" class="classSel" onchange="renderNotice()"></select></label>
+          <button onclick="window.print()">列印</button>
+        </div>
+        <div class="report" id="notice-body"></div>
+      </div>
+
+      <div id="ad-consent" class="sub hidden">
+        <div class="toolbar no-print">
+          <label>班級 <select id="c-class" class="classSel" onchange="renderConsent()"></select></label>
+          <button onclick="window.print()">列印</button>
+        </div>
+        <div class="report" id="consent-body"></div>
+      </div>
+
+      <div id="ad-setting" class="sub hidden">
+        <div class="card narrow">
+          <h2>系統設定</h2>
+          <p class="muted">學年度與學期會顯示在所有畫面、報表、通知單、同意書與確認信的抬頭。</p>
+          <table class="info">
+            <tr><th>學年度</th><td><input id="st-year" type="number" min="10" max="999" placeholder="例如 115"></td></tr>
+            <tr><th>學期</th><td><select id="st-term"><option value="1">第1學期</option><option value="2">第2學期</option></select></td></tr>
+          </table>
+          <div class="actions"><button onclick="saveSetting()">儲存</button></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
