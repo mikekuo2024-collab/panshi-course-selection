@@ -9,7 +9,7 @@ let SETTINGS = { label: '' };
 function applySettings(st) {
   SETTINGS = st;
   $('termLabel').textContent = st.label;
-  document.title = st.school + ' ' + st.label + ' 輔導課選課系統';
+  document.title = st.school + ' ' + st.label + ' 輔導課選課系統｜夜間週六多元課程選課系統';
   if (ADATA) ADATA.term = st.label;
 }
 
@@ -98,7 +98,7 @@ async function doLogin() {
   $('userbar').classList.remove('hidden');
   if (u.role === 'student') loadStudent('s-home');
   else if (u.role === 'teacher') loadTeacher();
-  else loadAdmin('ad-stats');
+  else loadAdmin('ad-home');
 }
 
 function logout() {
@@ -304,7 +304,7 @@ function adminTab(id) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
   subShow('v-admin', id);
   ({ 'ad-stats': renderStats, 'ad-data': loadTable, 'ad-report': renderReport,
-     'ad-roster': renderRoster, 'ad-notice': renderNotice, 'ad-consent': renderConsent, 'ad-setting': renderSetting, 'ad-judge': renderJudge, 'ad-reselect': renderReselect })[id]();
+     'ad-roster': renderRoster, 'ad-notice': renderNotice, 'ad-consent': renderConsent, 'ad-setting': renderSetting, 'ad-judge': renderJudge, 'ad-reselect': renderReselect, 'ad-home': () => {}, 'ad-unsel': renderUnsel })[id]();
 }
 
 function renderSetting() {
@@ -722,4 +722,88 @@ async function emailReselect() {
     (noMail.length ? '\n（' + noMail.length + ' 位沒有 email，不會寄出：' + noMail.map(s => s.name).join('、') + '）' : ''))) return;
   const r = await run('sendReselectEmails', TOKEN, ids, $('rs-deadline').value, $('rs-note').value.trim());
   if (r !== undefined) msg(r, 'ok');
+}
+
+/* --- 未選課統計／催收 --- */
+const UNSEL_TEXT = { never: '未登入系統', nosel: '已登入未選課' };
+
+function unselType(s) { return s.courses.length ? '' : (s.loginCount ? 'nosel' : 'never'); }
+
+function unselList() {
+  const type = $('u-type').value, cls = $('u-class').value;
+  return ADATA.students.filter(s => {
+    const t = unselType(s);
+    return t && (type === 'all' || type === t) && (!cls || s.classId === cls);
+  });
+}
+
+function renderUnsel() {
+  $('u-export').classList.add('hidden');
+  const all = ADATA.students;
+  const never = all.filter(s => unselType(s) === 'never'), nosel = all.filter(s => unselType(s) === 'nosel');
+  const done = all.length - never.length - nosel.length;
+  const pct = n => all.length ? Math.round(n * 1000 / all.length) / 10 + '%' : '0%';
+  $('u-summary').innerHTML = '<div class="stats">' +
+    '<div class="stat">學生總數<b>' + all.length + '</b></div>' +
+    '<div class="stat">已選課<b>' + done + '（' + pct(done) + '）</b></div>' +
+    '<div class="stat">未登入系統<b>' + never.length + '</b></div>' +
+    '<div class="stat">已登入未選課<b>' + nosel.length + '</b></div></div>' +
+    '<h3>各班統計</h3><div class="scroll"><table><tr><th>班級</th><th>導師</th><th class="num">學生數</th><th class="num">已選課</th>' +
+    '<th class="num">未登入</th><th class="num">已登入未選課</th><th class="num">完成率</th></tr>' +
+    ADATA.classes.map(cl => {
+      const st = all.filter(s => s.classId === cl.id);
+      const n1 = st.filter(s => unselType(s) === 'never').length, n2 = st.filter(s => unselType(s) === 'nosel').length;
+      return '<tr><td>' + esc(clsLabel(cl.id, cl.name)) + '</td><td>' + esc(cl.tutor) + '</td><td class="num">' + st.length +
+        '</td><td class="num">' + (st.length - n1 - n2) + '</td><td class="num">' + n1 + '</td><td class="num">' + n2 +
+        '</td><td class="num">' + (st.length ? Math.round((st.length - n1 - n2) * 1000 / st.length) / 10 + '%' : '-') + '</td></tr>';
+    }).join('') + '</table></div>' +
+    '<p class="muted">「已選課」指至少有一筆選課記錄。登入記錄從本功能上線後開始累計。</p>';
+  const list = unselList();
+  $('u-list').innerHTML = '<h3>未選課學生名單（' + list.length + ' 人）</h3>' + (list.length
+    ? '<div class="scroll"><table><tr><th>班級</th><th>學號</th><th>姓名</th><th>狀態</th><th>最後登入</th><th>email</th></tr>' +
+      list.map(s => '<tr><td>' + esc(clsLabel(s.classId, s.className)) + '</td><td>' + esc(s.id) + '</td><td>' + esc(s.name) + '</td><td>' +
+        UNSEL_TEXT[unselType(s)] + '</td><td>' + esc(s.lastLogin || '—') + '</td><td>' + esc(s.email || '') + '</td></tr>').join('') +
+      '</table></div>'
+    : '<p>沒有符合條件的學生。</p>');
+}
+
+/** 催收表單：每班一頁，交給導師追蹤 */
+function renderUnselForm() {
+  const list = unselList();
+  if (!list.length) return msg('沒有符合條件的學生', 'error');
+  const dl = $('u-deadline').value ? $('u-deadline').value.replace(/-/g, '/') : '＿＿＿＿年＿＿月＿＿日';
+  const typeText = { all: '全部未選課', never: '未登入系統', nosel: '已登入但未選課' }[$('u-type').value];
+  const groups = [];
+  list.forEach(s => {
+    let g = groups.find(x => x.id === s.classId);
+    if (!g) groups.push(g = { id: s.classId, name: s.className, tutor: s.tutor, list: [] });
+    g.list.push(s);
+  });
+  $('u-report').innerHTML = groups.map(g => '<div class="page">' + title('輔導課選課催收單') +
+    '<p>班級：<b>' + esc(clsLabel(g.id, g.name)) + '</b>　導師：' + esc(g.tutor) + '　名單類別：' + typeText + '　人數：' + g.list.length + ' 人</p>' +
+    '<p>' + esc(g.tutor || '') + ' 導師您好：下列學生尚未完成' + esc(ADATA.term) + '輔導課選課，請協助督促於 <b>' + esc(dl) +
+    '</b> 前登入選課系統完成選課，謝謝。</p>' +
+    '<table><tr><th>序</th><th>學號</th><th>姓名</th><th>狀態</th><th>最後登入</th><th style="width:30%">導師追蹤紀錄</th></tr>' +
+    g.list.map((s, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(s.id) + '</td><td>' + esc(s.name) + '</td><td>' + UNSEL_TEXT[unselType(s)] +
+      '</td><td>' + esc(s.lastLogin || '—') + '</td><td></td></tr>').join('') + '</table>' +
+    '<div class="sign">導師簽名：＿＿＿＿＿＿＿＿　　日期：＿＿＿＿年＿＿月＿＿日</div>' +
+    '<p style="text-align:right">' + esc(ADATA.school) + ' 教務處</p></div>').join('');
+  $('u-export').classList.remove('hidden');
+  msg('已產出 ' + groups.length + ' 班催收單（共 ' + list.length + ' 人）', 'ok');
+  $('u-export').scrollIntoView();
+}
+
+function downloadUnselCsv() {
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const lines = [[ADATA.school + ' ' + ADATA.term + ' 輔導課未選課名單'], ['製表日期', ADATA.today], [],
+    ['班級', '導師', '學號', '姓名', '狀態', '最後登入', '登入次數', 'email']];
+  unselList().forEach(s => lines.push([clsLabel(s.classId, s.className), s.tutor, s.id, s.name, UNSEL_TEXT[unselType(s)],
+    s.lastLogin || '', s.loginCount, s.email || '']));
+  const csv = '\uFEFF' + lines.map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = '未選課名單_' + (ADATA.term || '') + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }

@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>新竹市磐石高中 輔導課選課系統</title>
+  <title>新竹市磐石高中 輔導課選課系統｜夜間週六多元課程選課系統</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="no-print">
-    <h1>新竹市磐石高中 <span id="termLabel"></span> 輔導課選課系統</h1>
+    <div><h1>新竹市磐石高中 <span id="termLabel"></span> 輔導課選課系統</h1><div class="subtitle">夜間週六多元課程選課系統</div></div>
     <div id="userbar" class="hidden"><span id="userName"></span> <button class="secondary" onclick="logout()">登出</button></div>
   </header>
   <div id="msg" class="msg hidden no-print"></div>
@@ -110,7 +110,9 @@
     <!-- ========== 後台 ========== -->
     <section id="v-admin" class="hidden">
       <nav class="tabs no-print">
+        <button data-tab="ad-home" onclick="adminTab('ad-home')">主選單</button>
         <button data-tab="ad-stats" onclick="adminTab('ad-stats')">開課及選課統計</button>
+        <button data-tab="ad-unsel" onclick="adminTab('ad-unsel')">未選課統計</button>
         <button data-tab="ad-data" onclick="adminTab('ad-data')">基本資料維護</button>
         <button data-tab="ad-report" onclick="adminTab('ad-report')">選課統計報表</button>
         <button data-tab="ad-roster" onclick="adminTab('ad-roster')">選課名單</button>
@@ -121,9 +123,54 @@
         <button data-tab="ad-setting" onclick="adminTab('ad-setting')">系統設定</button>
       </nav>
 
-      <div id="ad-stats" class="sub hidden"><div class="card" id="stats-body"></div></div>
+      <div id="ad-home" class="sub hidden">
+        <div class="card">
+          <h2>後台管理主選單</h2>
+          <div class="menu">
+            <button onclick="adminTab('ad-stats')">開課及選課統計</button>
+            <button onclick="adminTab('ad-unsel')">未選課統計／催收</button>
+            <button onclick="adminTab('ad-data')">基本資料維護／匯入</button>
+            <button onclick="adminTab('ad-report')">選課統計報表</button>
+            <button onclick="adminTab('ad-roster')">選課名單</button>
+            <button onclick="adminTab('ad-notice')">通知單</button>
+            <button onclick="adminTab('ad-consent')">家長同意書</button>
+            <button onclick="adminTab('ad-judge')">開課判斷</button>
+            <button onclick="adminTab('ad-reselect')">改選通知</button>
+            <button onclick="adminTab('ad-setting')">系統設定</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ad-unsel" class="sub hidden">
+        <div class="back no-print"><a href="#" onclick="adminTab('ad-home');return false">← 返回主選單</a></div>
+        <div class="card no-print">
+          <h2>未選課統計</h2>
+          <div id="u-summary"></div>
+          <table class="info">
+            <tr><th>類別</th><td><select id="u-type" onchange="renderUnsel()">
+              <option value="all">全部未選課</option>
+              <option value="never">未登入系統</option>
+              <option value="nosel">已登入但未選課</option></select></td></tr>
+            <tr><th>班級</th><td><select id="u-class" class="classSel" onchange="renderUnsel()"></select></td></tr>
+            <tr><th>選課截止日</th><td><input id="u-deadline" type="date"></td></tr>
+          </table>
+          <div class="actions">
+            <button onclick="renderUnselForm()">產出催收表單（列印）</button>
+            <button class="secondary" onclick="downloadUnselCsv()">下載 CSV</button>
+          </div>
+          <div id="u-list"></div>
+        </div>
+        <div id="u-export" class="hidden">
+          <div class="toolbar no-print"><button onclick="window.print()">列印／存成 PDF</button></div>
+          <div class="report" id="u-report"></div>
+        </div>
+      </div>
+
+      <div id="ad-stats" class="sub hidden">
+        <div class="back no-print"><a href="#" onclick="adminTab('ad-home');return false">← 返回主選單</a></div><div class="card" id="stats-body"></div></div>
 
       <div id="ad-data" class="sub hidden">
+        <div class="back no-print"><a href="#" onclick="adminTab('ad-home');return false">← 返回主選單</a></div>
         <div class="card">
           <label>資料表
             <select id="d-table" onchange="loadTable()">
@@ -150,11 +197,13 @@
       </div>
 
       <div id="ad-report" class="sub hidden">
+        <div class="back no-print"><a href="#" onclick="adminTab('ad-home');return false">← 返回主選單</a></div>
         <div class="toolbar no-print"><button onclick="window.print()">列印</button></div>
         <div class="report" id="report-body"></div>
       </div>
 
       <div id="ad-roster" class="sub hidden">
+        <div class="back no-print"><a href="#" onclick="adminTab('ad-home');return false">← 返回主選單</a></div>
         <div class="toolbar no-print">
           <label>課程 <select id="r-course" onchange="renderRoster()"></select></label>
           <button onclick="window.print()">列印</button>
@@ -163,6 +212,7 @@
       </div>
 
       <div id="ad-notice" class="sub hidden">
+        <div class="back no-print"><a href="#" onclick="adminTab('ad-home');return false">← 返回主選單</a></div>
         <div class="toolbar no-print">
           <label>班級 <select id="n-class" class="classSel" onchange="renderNotice()"></select></label>
           <button onclick="window.print()">列印</button>
@@ -171,6 +221,7 @@
       </div>
 
       <div id="ad-consent" class="sub hidden">
+        <div class="back no-print"><a href="#" onclick="adminTab('ad-home');return false">← 返回主選單</a></div>
         <div class="toolbar no-print">
           <label>班級 <select id="c-class" class="classSel" onchange="renderConsent()"></select></label>
           <button onclick="window.print()">列印</button>
@@ -179,6 +230,7 @@
       </div>
 
       <div id="ad-judge" class="sub hidden">
+        <div class="back no-print"><a href="#" onclick="adminTab('ad-home');return false">← 返回主選單</a></div>
         <div class="card no-print">
           <h2>開課判斷</h2>
           <p>開班最低人數：<b id="j-min"></b> 人<span class="muted">（可在「系統設定」修改）</span></p>
@@ -197,6 +249,7 @@
       </div>
 
       <div id="ad-reselect" class="sub hidden">
+        <div class="back no-print"><a href="#" onclick="adminTab('ad-home');return false">← 返回主選單</a></div>
         <div class="card no-print">
           <h2>改選通知</h2>
           <p class="muted">名單來自開課判斷後被註記「未開班」的選課記錄。請先在「開課判斷」套用判斷結果。</p>
@@ -225,6 +278,7 @@
       </div>
 
       <div id="ad-setting" class="sub hidden">
+        <div class="back no-print"><a href="#" onclick="adminTab('ad-home');return false">← 返回主選單</a></div>
         <div class="card narrow">
           <h2>系統設定</h2>
           <p class="muted">學年度與學期會顯示在所有畫面、報表、通知單、同意書與確認信的抬頭。</p>
