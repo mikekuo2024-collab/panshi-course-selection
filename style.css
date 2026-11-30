@@ -26,7 +26,7 @@
   td.num, th.num { text-align: right; }
   .muted { color: #888; font-size: 13px; }
   .hidden { display: none !important; }
-  .msg { position: sticky; top: 0; z-index: 9; padding: 10px 20px; }
+  .msg { white-space: pre-line; position: sticky; top: 0; z-index: 9; padding: 10px 20px; }
   .msg.ok { background: #dff0d8; color: #2d6a2d; }
   .msg.error { background: #f8d7da; color: #8a1c24; }
   .msg.info { background: #e8eef5; }

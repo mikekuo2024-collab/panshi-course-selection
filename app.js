@@ -1,4 +1,4 @@
-let TOKEN = null, USER = null, SDATA = null, ADATA = null, ADMIN_DIRTY = false, TABLE = null, changeId = null;
+let IMPORT = null, TOKEN = null, USER = null, SDATA = null, ADATA = null, ADMIN_DIRTY = false, TABLE = null, changeId = null;
 const COURSES = {};
 const ROLE_NAME = { student: '學生', teacher: '教師', admin: '管理者' };
 const $ = id => document.getElementById(id);
@@ -50,7 +50,7 @@ function msg(text, type) {
   const m = $('msg');
   m.textContent = text;
   m.className = 'msg no-print ' + (type || 'info');
-  setTimeout(() => { if (m.textContent === text) m.classList.add('hidden'); }, 5000);
+  setTimeout(() => { if (m.textContent === text) m.classList.add('hidden'); }, type === 'error' ? 15000 : 5000);
 }
 
 function show(viewId) {
@@ -341,6 +341,7 @@ function renderStats() {
 /* --- 基本資料維護 --- */
 async function loadTable() {
   const key = $('d-table').value;
+  if (IMPORT && IMPORT.key !== key) cancelImport();
   const t = await run('getTable', TOKEN, key);
   if (!t) return;
   TABLE = Object.assign(t, { key: key });
@@ -430,4 +431,79 @@ function renderConsent() {
     '）參加' + esc(ADATA.term) + '下列輔導課程，並依規定繳交學費。</p>' + studentCourseTable(s) +
     '<p>□ 同意參加　　□ 不同意參加</p><div class="sign">家長（監護人）簽名：＿＿＿＿＿＿＿＿＿＿<br>聯絡電話：＿＿＿＿＿＿＿＿＿＿<br>' +
     '日期：＿＿＿＿年＿＿月＿＿日</div></div>').join('') || '<p>無已選課學生</p>';
+}
+
+/* --- 從檔案匯入 --- */
+function downloadTemplate() {
+  if (!TABLE) return;
+  const csv = '\uFEFF' + TABLE.headers.join(',') + '\r\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = TABLE.name + '_範本.csv';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+function cancelImport() {
+  IMPORT = null;
+  $('imp-file').value = '';
+  $('imp-preview').innerHTML = '';
+}
+
+async function readImport() {
+  const f = $('imp-file').files[0];
+  IMPORT = null;
+  $('imp-preview').innerHTML = '';
+  if (!f || !TABLE) return;
+  let rows;
+  try { rows = await parseImportFile(f); }
+  catch (e) { return msg(e.message, 'error'); }
+  rows = rows.map(r => r.map(c => String(c == null ? '' : c).trim()));
+  const hi = rows.findIndex(r => r.some(c => c !== ''));
+  if (hi < 0) return msg('檔案沒有資料', 'error');
+
+  const h = TABLE.headers, head = rows[hi];
+  const map = [];
+  head.forEach((name, i) => { if (h.includes(name) && !map.some(m => m[0] === name)) map.push([name, i]); });
+  const ignored = head.filter(n => n && !h.includes(n));
+  if (!map.length) return msg('第一列的欄位名稱與「' + TABLE.name + '」資料表都不符合，請先下載範本對照', 'error');
+  if (!map.some(m => m[0] === h[0]) && TABLE.key !== 'course') {
+    return msg('檔案缺少「' + h[0] + '」欄位', 'error');
+  }
+
+  const data = rows.slice(hi + 1).filter(r => r.some(c => c !== '')).map(r => {
+    const o = {};
+    map.forEach(([n, i]) => { o[n] = r[i] == null ? '' : r[i]; });
+    return o;
+  });
+  if (!data.length) return msg('檔案只有欄位名稱，沒有資料列', 'error');
+
+  const exist = new Set(TABLE.rows.map(r => r.values[0]));
+  const upd = data.filter(o => o[h[0]] && exist.has(o[h[0]])).length;
+  IMPORT = { key: TABLE.key, rows: data };
+  const cols = map.map(m => m[0]);
+  const show = (n, v) => n === '密碼' && v ? '******' : esc(v);
+  $('imp-preview').innerHTML =
+    '<p>檔案「' + esc(f.name) + '」→ 資料表「' + esc(TABLE.name) + '」：共 <b>' + data.length + '</b> 筆' +
+    '（新增 ' + (data.length - upd) + ' 筆、更新 ' + upd + ' 筆）</p>' +
+    '<p class="muted">使用欄位：' + cols.map(esc).join('、') +
+    (ignored.length ? '<br>忽略欄位（名稱不符）：' + ignored.map(esc).join('、') : '') +
+    (h.filter(x => !cols.includes(x)).length ? '<br>檔案沒有的欄位：' + h.filter(x => !cols.includes(x)).map(esc).join('、') + '（更新時保留原值，新增時留空）' : '') +
+    '</p><div class="scroll"><table><tr>' + cols.map(c => '<th>' + esc(c) + '</th>').join('') + '</tr>' +
+    data.slice(0, 20).map(o => '<tr>' + cols.map(c => '<td>' + show(c, o[c]) + '</td>').join('') + '</tr>').join('') +
+    '</table></div>' + (data.length > 20 ? '<p class="muted">只顯示前 20 筆</p>' : '') +
+    '<div class="actions"><button onclick="confirmImport()">確認匯入</button>' +
+    '<button class="secondary" onclick="cancelImport()">取消</button></div>';
+}
+
+async function confirmImport() {
+  if (!IMPORT) return;
+  if (IMPORT.key !== $('d-table').value) { cancelImport(); return msg('資料表已切換，請重新選擇檔案', 'error'); }
+  const r = await run('importRows', TOKEN, IMPORT.key, IMPORT.rows);
+  if (r === undefined) return;
+  msg(r, 'ok');
+  cancelImport();
+  ADMIN_DIRTY = true;
+  loadTable();
 }

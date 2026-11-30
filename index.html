@@ -135,6 +135,16 @@
           <p class="muted">最後一列為新增列；開課編號留空會自動編號；開班成立填 1（確認開班）或 0（未開班）；管理者密碼留空表示不變更（至少 6 字元）。</p>
           <div id="d-grid" class="scroll"></div>
         </div>
+        <div class="card">
+          <h3>從檔案匯入</h3>
+          <p class="muted">支援 Excel（.xlsx，讀第一個工作表）、CSV、TXT（逗號或 Tab 分隔，UTF-8 或 Big5）。<br>
+            第一列必須是欄位名稱，且與上方資料表的欄位名稱相同（可先下載範本）。ID 已存在就更新，不存在就新增；檔案裡沒有的欄位，更新時保留原值。任何一列有錯，整批都不會寫入。</p>
+          <div class="actions">
+            <button class="secondary" onclick="downloadTemplate()">下載範本（CSV）</button>
+            <input type="file" id="imp-file" accept=".xlsx,.csv,.txt" onchange="readImport()">
+          </div>
+          <div id="imp-preview"></div>
+        </div>
       </div>
 
       <div id="ad-report" class="sub hidden">
@@ -181,6 +191,7 @@
   </main>
 
   <script src="config.js"></script>
+  <script src="import.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
