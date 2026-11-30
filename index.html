@@ -173,7 +173,7 @@
         <div class="back no-print"><a href="#" onclick="adminTab('ad-home');return false">← 返回主選單</a></div>
         <div class="card">
           <label>資料表
-            <select id="d-table" onchange="loadTable()">
+            <select id="d-table" onchange="$('d-search').value = ''; loadTable()">
               <option value="teacher">教師</option>
               <option value="class">班級</option>
               <option value="student">學生</option>
@@ -182,6 +182,10 @@
             </select>
           </label>
           <p class="muted">最後一列為新增列；開課編號留空會自動編號（學年度＋學期＋五位數，例如 115100001）；開課時間選週一～週日；開班成立填 1（確認開班）或 0（未開班）；管理者密碼留空表示不變更（至少 6 字元）。</p>
+          <div class="actions">
+            <input id="d-search" type="search" placeholder="搜尋：輸入部分學號、姓名或 ID" style="flex:1;min-width:220px" oninput="renderGrid()">
+            <span id="d-count" class="muted"></span>
+          </div>
           <div id="d-grid" class="scroll"></div>
         </div>
         <div class="card">

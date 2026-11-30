@@ -355,6 +355,21 @@ async function loadTable() {
   const t = await run('getTable', TOKEN, key);
   if (!t) return;
   TABLE = Object.assign(t, { key: key });
+  renderGrid();
+}
+
+const GRID_LIMIT = 200;   // 一次最多顯示的列數，避免資料量大時畫面過慢
+
+/** 依搜尋關鍵字（部分學號、姓名、ID 或任一欄位）篩選後顯示；保留原始列索引供儲存／刪除使用 */
+function renderGrid() {
+  if (!TABLE) return;
+  const t = TABLE, key = t.key;
+  const kw = $('d-search').value.trim().toLowerCase();
+  const matched = [];
+  t.rows.forEach((r, i) => {
+    if (!kw || r.values.some((v, j) => t.headers[j] !== '密碼' && String(v).toLowerCase().indexOf(kw) >= 0)) matched.push(i);
+  });
+  const shown = matched.slice(0, GRID_LIMIT);
   const cell = (h, v, id, isNew) => {
     if (key === 'course' && h === '開課時間') {
       const opts = DAYS.includes(v) || !v ? DAYS : [v].concat(DAYS);   // 舊資料（非星期）也顯示，儲存時需改選
@@ -367,8 +382,12 @@ async function loadTable() {
   const rowHtml = (r, i) => '<tr>' + t.headers.map((h, j) => cell(h, r ? r.values[j] : '', 'g' + i + '_' + j, !r)).join('') +
     '<td>' + (r ? '<button class="small" onclick="saveGrid(' + i + ')">儲存</button> <button class="small danger" onclick="delGrid(' + i + ')">刪除</button>'
       : '<button class="small" onclick="saveGrid(-1)">新增</button>') + '</td></tr>';
+  $('d-count').textContent = (kw ? '符合 ' + matched.length + ' 筆／' : '') + '共 ' + t.rows.length + ' 筆' +
+    (matched.length > GRID_LIMIT ? '，只顯示前 ' + GRID_LIMIT + ' 筆，請輸入更精確的關鍵字' : '');
   $('d-grid').innerHTML = '<table class="grid"><tr>' + t.headers.map(h => '<th>' + esc(h) + '</th>').join('') + '<th>操作</th></tr>' +
-    t.rows.map(rowHtml).join('') + rowHtml(null, -1) + '</table>';
+    shown.map(i => rowHtml(t.rows[i], i)).join('') +
+    (kw && !matched.length ? '<tr><td colspan="' + (t.headers.length + 1) + '" class="muted">查無符合「' + esc(kw) + '」的資料</td></tr>' : '') +
+    rowHtml(null, -1) + '</table>';
 }
 
 async function saveGrid(i) {
