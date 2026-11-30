@@ -558,7 +558,7 @@ function renderJudge() {
 /** 成功開班／未成班統計表單 */
 function renderJudgeReport(d) {
   JUDGE = d;
-  const ok = d.courses.filter(c => c.ok), no = d.courses.filter(c => !c.ok);
+  const ok = d.courses.filter(c => c.ok && !c.option), no = d.courses.filter(c => !c.ok), opt = d.courses.filter(c => c.option);
   const table = (list, short) => list.length
     ? '<table><tr><th>序</th><th>編號</th><th>課程名稱</th><th>開課時間</th><th>教師</th><th>地點</th><th class="num">選課人數</th>' +
       '<th class="num">人數上限</th><th class="num">學費</th><th class="num">學費小計</th>' + (short ? '<th class="num">尚差人數</th>' : '') + '</tr>' +
@@ -571,9 +571,11 @@ function renderJudgeReport(d) {
       (short ? '<p class="muted">未成班課程不計入學費統計。</p>' : '')
     : '<p>（無）</p>';
   $('j-report').innerHTML = '<div class="page">' + title('開班統計表') +
-    '<p>開班最低人數：' + d.min + ' 人　課程總數：' + d.courses.length + ' 門　成功開班：' + ok.length + ' 門　未成班：' + no.length + ' 門</p>' +
+    '<p>開班最低人數：' + d.min + ' 人　課程總數：' + (ok.length + no.length) + ' 門　成功開班：' + ok.length + ' 門　未成班：' + no.length + ' 門</p>' +
     '<h3>一、成功開班課程（' + ok.length + ' 門）</h3>' + table(ok, false) +
     '<h3>二、未成班課程（' + no.length + ' 門）</h3>' + table(no, true) +
+    (opt.length ? '<h3>三、一般選項（自習、不選等，不受開班人數限制）</h3><table><tr><th>開課時間</th><th>選項</th><th class="num">選擇人數</th></tr>' +
+      opt.map(c => '<tr><td>' + esc(c.week) + '</td><td>' + esc(c.name) + '</td><td class="num">' + c.count + '</td></tr>').join('') + '</table>' : '') +
     '<div class="sign">承辦人：＿＿＿＿＿＿＿＿　　單位主管：＿＿＿＿＿＿＿＿</div></div>';
   $('j-export').classList.remove('hidden');
 }
@@ -583,7 +585,8 @@ function downloadJudgeCsv() {
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
   const lines = [[SYS + ' ' + ADATA.term + ' 開班統計表'], ['製表日期', ADATA.today, '開班最低人數', JUDGE.min], [],
     ['開班結果', '編號', '課程名稱', '開課時間', '教師', '地點', '選課人數', '人數上限', '學費', '學費小計', '尚差人數']];
-  [['成功開班', JUDGE.courses.filter(c => c.ok)], ['未成班', JUDGE.courses.filter(c => !c.ok)]].forEach(([label, list]) =>
+  [['成功開班', JUDGE.courses.filter(c => c.ok && !c.option)], ['未成班', JUDGE.courses.filter(c => !c.ok)],
+   ['一般選項', JUDGE.courses.filter(c => c.option)]].forEach(([label, list]) =>
     list.forEach(c => lines.push([label, c.id, c.name, c.week, c.teacher, c.room, c.count, c.cap || '不限', c.fee, c.ok ? c.fee * c.count : '不計',
       c.ok ? '' : JUDGE.min - c.count])));
   const csv = '\uFEFF' + lines.map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
@@ -599,17 +602,18 @@ async function runJudge() {
   const d = await run('judgeCourses', TOKEN);
   if (!d) return;
   $('j-min').textContent = d.min;
-  const ok = d.courses.filter(c => c.ok);
-  const toOpen = ok.filter(c => !c.open);
+  const ok = d.courses.filter(c => c.ok && !c.option);
+  const toOpen = d.courses.filter(c => c.ok && !c.open);
   const toClose = d.courses.filter(c => !c.ok && c.open);
   $('j-result').innerHTML =
-    '<p>共 ' + d.courses.length + ' 門課：<b>可開班 ' + ok.length + ' 門</b>、人數不足 ' + (d.courses.length - ok.length) + ' 門。' +
+    '<p>共 ' + d.courses.filter(c => !c.option).length + ' 門課：<b>可開班 ' + ok.length + ' 門</b>、人數不足 ' + d.courses.filter(c => !c.ok).length + ' 門' +
+    '（另有一般選項 ' + d.courses.filter(c => c.option).length + ' 項，不受人數限制）。' +
     '需變更：設為 1 有 <b>' + toOpen.length + '</b> 門、設為 0 有 <b>' + toClose.length + '</b> 門</p>' +
     '<div class="scroll"><table><tr><th>編號</th><th>課程名稱</th><th>開課時間</th><th>教師</th><th class="num">選課人數</th>' +
     '<th class="num">最低人數</th><th>判斷結果</th><th>目前開班成立</th></tr>' +
     d.courses.map(c => '<tr><td>' + esc(c.id) + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.week) + '</td><td>' + esc(c.teacher) +
       '</td><td class="num">' + c.count + '</td><td class="num">' + d.min + '</td><td>' +
-      (c.ok ? '<b style="color:#2d6a2d">可開班</b>' : '<span style="color:#c0392b">人數不足（差 ' + (d.min - c.count) + ' 人）</span>') +
+      (c.option ? '一般選項（不受人數限制）' : c.ok ? '<b style="color:#2d6a2d">可開班</b>' : '<span style="color:#c0392b">人數不足（差 ' + (d.min - c.count) + ' 人）</span>') +
       '</td><td>' + (c.open ? '1（確認開班）' : '0（未開班）') +
       (c.ok !== c.open ? ' → <b>' + (c.ok ? '1' : '0') + '</b>' : '') + '</td></tr>').join('') + '</table></div>' +
     (toOpen.length + toClose.length
