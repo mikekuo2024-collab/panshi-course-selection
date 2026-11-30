@@ -116,6 +116,7 @@
         <button data-tab="ad-roster" onclick="adminTab('ad-roster')">選課名單</button>
         <button data-tab="ad-notice" onclick="adminTab('ad-notice')">通知單</button>
         <button data-tab="ad-consent" onclick="adminTab('ad-consent')">家長同意書</button>
+        <button data-tab="ad-judge" onclick="adminTab('ad-judge')">開課判斷</button>
         <button data-tab="ad-setting" onclick="adminTab('ad-setting')">系統設定</button>
       </nav>
 
@@ -176,6 +177,16 @@
         <div class="report" id="consent-body"></div>
       </div>
 
+      <div id="ad-judge" class="sub hidden">
+        <div class="card">
+          <h2>開課判斷</h2>
+          <p>開班最低人數：<b id="j-min"></b> 人<span class="muted">（可在「系統設定」修改）</span></p>
+          <p class="muted">選課人數 ≥ 開班最低人數的課程判定為「可開班」，可一鍵將其「開班成立」設為 1；人數不足的課程不會被修改。</p>
+          <div class="actions"><button onclick="runJudge()">開課判斷</button></div>
+          <div id="j-result"></div>
+        </div>
+      </div>
+
       <div id="ad-setting" class="sub hidden">
         <div class="card narrow">
           <h2>系統設定</h2>
@@ -183,6 +194,7 @@
           <table class="info">
             <tr><th>學年度</th><td><input id="st-year" type="number" min="10" max="999" placeholder="例如 115"></td></tr>
             <tr><th>學期</th><td><select id="st-term"><option value="1">第1學期</option><option value="2">第2學期</option></select></td></tr>
+            <tr><th>開班最低人數</th><td><input id="st-min" type="number" min="1" max="999" step="1" placeholder="例如 10"></td></tr>
           </table>
           <div class="actions"><button onclick="saveSetting()">儲存</button></div>
         </div>

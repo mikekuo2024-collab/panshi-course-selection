@@ -302,19 +302,20 @@ function adminTab(id) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
   subShow('v-admin', id);
   ({ 'ad-stats': renderStats, 'ad-data': loadTable, 'ad-report': renderReport,
-     'ad-roster': renderRoster, 'ad-notice': renderNotice, 'ad-consent': renderConsent, 'ad-setting': renderSetting })[id]();
+     'ad-roster': renderRoster, 'ad-notice': renderNotice, 'ad-consent': renderConsent, 'ad-setting': renderSetting, 'ad-judge': renderJudge })[id]();
 }
 
 function renderSetting() {
   $('st-year').value = SETTINGS.year || '';
   $('st-term').value = SETTINGS.term || '1';
+  $('st-min').value = SETTINGS.minOpen || '';
 }
 
 async function saveSetting() {
-  const st = await run('saveSettings', TOKEN, $('st-year').value.trim(), $('st-term').value);
+  const st = await run('saveSettings', TOKEN, $('st-year').value.trim(), $('st-term').value, $('st-min').value.trim());
   if (!st) return;
   applySettings(st);
-  msg('已更新為 ' + st.label, 'ok');
+  msg('已更新：' + st.label + (st.minOpen ? '，開班最低人數 ' + st.minOpen + ' 人' : ''), 'ok');
 }
 
 function sum(list, f) { return list.reduce((t, x) => t + f(x), 0); }
@@ -514,4 +515,37 @@ async function confirmImport() {
   cancelImport();
   ADMIN_DIRTY = true;
   loadTable();
+}
+
+/* --- 開課判斷 --- */
+function renderJudge() {
+  $('j-min').textContent = SETTINGS.minOpen || '（未設定）';
+  $('j-result').innerHTML = '';
+}
+
+async function runJudge() {
+  const d = await run('judgeCourses', TOKEN);
+  if (!d) return;
+  $('j-min').textContent = d.min;
+  const ok = d.courses.filter(c => c.ok);
+  const toSet = ok.filter(c => !c.open);
+  $('j-result').innerHTML =
+    '<p>共 ' + d.courses.length + ' 門課：<b>可開班 ' + ok.length + ' 門</b>、人數不足 ' + (d.courses.length - ok.length) + ' 門；' +
+    '可開班但尚未設定開班成立：<b>' + toSet.length + '</b> 門</p>' +
+    '<div class="scroll"><table><tr><th>編號</th><th>課程名稱</th><th>開課時間</th><th>教師</th><th class="num">選課人數</th>' +
+    '<th class="num">最低人數</th><th>判斷結果</th><th>目前開班成立</th></tr>' +
+    d.courses.map(c => '<tr><td>' + esc(c.id) + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.week) + '</td><td>' + esc(c.teacher) +
+      '</td><td class="num">' + c.count + '</td><td class="num">' + d.min + '</td><td>' +
+      (c.ok ? '<b style="color:#2d6a2d">可開班</b>' : '<span style="color:#c0392b">人數不足（差 ' + (d.min - c.count) + ' 人）</span>') +
+      '</td><td>' + (c.open ? '1（確認開班）' : '0（未開班）') + '</td></tr>').join('') + '</table></div>' +
+    (toSet.length ? '<div class="actions"><button onclick="applyJudge(' + toSet.length + ')">將可開班課程設為開班成立（' + toSet.length + ' 門）</button></div>' : '');
+}
+
+async function applyJudge(n) {
+  if (!confirm('將 ' + n + ' 門可開班課程的「開班成立」設為 1？')) return;
+  const r = await run('applyOpenCourses', TOKEN);
+  if (r === undefined) return;
+  msg(r, 'ok');
+  ADMIN_DIRTY = true;
+  runJudge();
 }
