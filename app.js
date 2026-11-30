@@ -528,21 +528,26 @@ async function runJudge() {
   if (!d) return;
   $('j-min').textContent = d.min;
   const ok = d.courses.filter(c => c.ok);
-  const toSet = ok.filter(c => !c.open);
+  const toOpen = ok.filter(c => !c.open);
+  const toClose = d.courses.filter(c => !c.ok && c.open);
   $('j-result').innerHTML =
-    '<p>共 ' + d.courses.length + ' 門課：<b>可開班 ' + ok.length + ' 門</b>、人數不足 ' + (d.courses.length - ok.length) + ' 門；' +
-    '可開班但尚未設定開班成立：<b>' + toSet.length + '</b> 門</p>' +
+    '<p>共 ' + d.courses.length + ' 門課：<b>可開班 ' + ok.length + ' 門</b>、人數不足 ' + (d.courses.length - ok.length) + ' 門。' +
+    '需變更：設為 1 有 <b>' + toOpen.length + '</b> 門、設為 0 有 <b>' + toClose.length + '</b> 門</p>' +
     '<div class="scroll"><table><tr><th>編號</th><th>課程名稱</th><th>開課時間</th><th>教師</th><th class="num">選課人數</th>' +
     '<th class="num">最低人數</th><th>判斷結果</th><th>目前開班成立</th></tr>' +
     d.courses.map(c => '<tr><td>' + esc(c.id) + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.week) + '</td><td>' + esc(c.teacher) +
       '</td><td class="num">' + c.count + '</td><td class="num">' + d.min + '</td><td>' +
       (c.ok ? '<b style="color:#2d6a2d">可開班</b>' : '<span style="color:#c0392b">人數不足（差 ' + (d.min - c.count) + ' 人）</span>') +
-      '</td><td>' + (c.open ? '1（確認開班）' : '0（未開班）') + '</td></tr>').join('') + '</table></div>' +
-    (toSet.length ? '<div class="actions"><button onclick="applyJudge(' + toSet.length + ')">將可開班課程設為開班成立（' + toSet.length + ' 門）</button></div>' : '');
+      '</td><td>' + (c.open ? '1（確認開班）' : '0（未開班）') +
+      (c.ok !== c.open ? ' → <b>' + (c.ok ? '1' : '0') + '</b>' : '') + '</td></tr>').join('') + '</table></div>' +
+    (toOpen.length + toClose.length
+      ? '<div class="actions"><button onclick="applyJudge(' + toOpen.length + ',' + toClose.length + ')">套用判斷結果（設為 1：' +
+        toOpen.length + ' 門、設為 0：' + toClose.length + ' 門）</button></div>'
+      : '<p class="muted">所有課程的開班成立都已符合判斷結果。</p>');
 }
 
-async function applyJudge(n) {
-  if (!confirm('將 ' + n + ' 門可開班課程的「開班成立」設為 1？')) return;
+async function applyJudge(nOpen, nClose) {
+  if (!confirm('套用判斷結果？\n開班成立設為 1：' + nOpen + ' 門\n開班成立設為 0：' + nClose + ' 門')) return;
   const r = await run('applyOpenCourses', TOKEN);
   if (r === undefined) return;
   msg(r, 'ok');
