@@ -58,15 +58,19 @@
   .page h2 { text-align: center; margin-bottom: 4px; }
   .page .form-title { text-align: center; margin: 0 0 8px; font-size: 17px; }
   .sign { margin-top: 30px; line-height: 2.2; }
-  .consent { position: relative; }
-  .consent h3 { margin: 10px 0 4px; font-size: 15px; border-bottom: 1px solid #999; }
-  .corner-note { position: absolute; right: 0; top: 0; border: 1px solid #333; padding: 2px 8px; font-size: 12px; }
-  .ctype { font-weight: bold; font-size: 13px; margin-top: 4px; }
-  .consent-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 16px; font-size: 12.5px; padding-left: 12px; }
-  .agree { border: 1px solid #333; padding: 6px 14px; }
-  .agree p { margin: 6px 0; }
-  .agree .sign { margin-top: 14px; }
-  @media print { .consent table th, .consent table td { padding: 3px 6px; font-size: 12px; } }
+  .consent { position: relative; font-size: 12.5px; }
+  .consent h2 { font-size: 17px; margin: 0 0 2px; }
+  .consent .form-title { font-size: 15px; margin: 0 0 2px; }
+  .consent > p.muted { margin: 0 0 4px; font-size: 11px; }
+  .consent h3 { margin: 6px 0 3px; font-size: 13.5px; border-bottom: 1px solid #999; }
+  .consent table { margin: 3px 0; }
+  .consent table th, .consent table td { padding: 2px 6px; font-size: 12px; }
+  .corner-note { position: absolute; right: 0; top: 0; border: 1px solid #333; padding: 2px 8px; font-size: 11px; }
+  .ctype { font-weight: bold; font-size: 12.5px; margin-top: 3px; }
+  .consent-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 10px; font-size: 11.5px; line-height: 1.45; padding-left: 10px; }
+  .agree { border: 1px solid #333; padding: 4px 12px; }
+  .agree p { margin: 4px 0; }
+  .agree .sign { margin-top: 8px; line-height: 1.8; }
   @media print {
     body { background: #fff; }
     main { max-width: none; padding: 0; }
