@@ -463,13 +463,45 @@ function renderNotice() {
     || '<p>無已選課學生</p>';
 }
 
+const TYPE_ORDER = ['一般課程', '證照', '特殊選材', '組合課程', '一般選項'];
+
+/** 課程依課程種類分組（固定順序在前，其餘依出現順序） */
+function coursesByType() {
+  const groups = [];
+  ADATA.courses.forEach(c => {
+    const t = c.type || '其他';
+    let g = groups.find(x => x.type === t);
+    if (!g) groups.push(g = { type: t, list: [] });
+    g.list.push(c);
+  });
+  const rank = t => TYPE_ORDER.includes(t) ? TYPE_ORDER.indexOf(t) : TYPE_ORDER.length;
+  return groups.sort((a, b) => rank(a.type) - rank(b.type));
+}
+
+/** 家長同意書：一、課程列表（依課程種類）二、已選修課程及應繳學費 三、家長同意書 */
 function renderConsent() {
   const list = studentsWithCourses('c-class');
-  $('consent-body').innerHTML = list.map(s => '<div class="page">' + title('家長同意書') +
-    '<p>茲同意本人子弟 <b>' + esc(s.name) + '</b>（班級 ' + esc(clsLabel(s.classId, s.className)) + '，學號 ' + esc(s.id) +
-    '）參加' + esc(ADATA.term) + '下列多元課程，並依規定繳交學費。</p>' + studentCourseTable(s) +
-    '<p>□ 同意參加　　□ 不同意參加</p><div class="sign">家長（監護人）簽名：＿＿＿＿＿＿＿＿＿＿<br>聯絡電話：＿＿＿＿＿＿＿＿＿＿<br>' +
-    '日期：＿＿＿＿年＿＿月＿＿日</div></div>').join('') || '<p>無已選課學生</p>';
+  const groups = coursesByType();
+  $('consent-body').innerHTML = list.map(s => {
+    const mine = new Set(s.courses.map(c => c.id));
+    return '<div class="page consent">' +
+      '<div class="corner-note">本張請繳回教務處</div>' + title('課外學習活動報名表暨家長同意書') +
+      '<table class="info"><tr><th>班級</th><td>' + esc(clsLabel(s.classId, s.className)) + '</td><th>學號</th><td>' + esc(s.id) +
+      '</td><th>姓名</th><td>' + esc(s.name) + '</td></tr></table>' +
+
+      '<h3>一、課程列表</h3>' +
+      groups.map(g => '<div class="ctype">● ' + esc(g.type) + '</div><div class="consent-grid">' +
+        g.list.map(c => '<div>' + (mine.has(c.id) ? '☑' : '☐') + ' ' + esc(c.week) + '　' + esc(c.name) +
+          (c.teacher ? '（' + esc(c.teacher) + '）' : '') + '</div>').join('') + '</div>').join('') +
+
+      '<h3>二、已選修課程及應繳學費</h3>' + studentCourseTable(s) +
+
+      '<h3>三、家長同意書</h3>' +
+      '<div class="agree"><p>茲　☐ 同意　本人子弟參加課外學習活動課程，並遵守學校規定。</p>' +
+      '<p>　　☐ 同意不參加</p>' +
+      '<div class="sign">家長簽名：＿＿＿＿＿＿＿＿＿＿＿＿　　日期：＿＿＿＿年＿＿月＿＿日</div></div>' +
+      '</div>';
+  }).join('') || '<p>無已選課學生</p>';
 }
 
 /* --- 從檔案匯入 --- */
